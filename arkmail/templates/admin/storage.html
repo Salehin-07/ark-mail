@@ -1,0 +1,30 @@
+{% extends "admin/_layout.html" %}
+{% from "admin/_form.html" import field %}
+{% block dash %}
+<section class="card">
+  <h2>Currently</h2>
+  <p>{{ description }}</p>
+  {% if last_saved %}<p class="muted small">Last written {{ last_saved }}</p>{% endif %}
+  {% if last_error %}<p class="err">Last write failed: {{ last_error }}</p>{% endif %}
+  <p class="hint">Free hosts wipe the local disk on every redeploy. To keep your data, the repository, token and key below must <strong>also</strong> be set as environment variables on the host: <code>GITHUB_STORAGE_REPO</code>, <code>GITHUB_STORAGE_TOKEN</code>, <code>STORAGE_ENCRYPTION_KEY</code>. Everything else is saved with your data and survives redeploys.</p>
+  <p class="small muted">In the environment now: repository {{ env_repo or 'not set' }}, token {{ 'set' if env_token else 'not set' }}, key {{ 'set' if env_key else 'not set' }}.</p>
+</section>
+<form method="post" class="settings-form" novalidate>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  {% if errors and errors.get('_') %}<div class="flash error" role="alert">{{ errors['_'] }}</div>{% endif %}
+  {% if choice %}
+  <div class="card warnbox">
+    <h2>That location already has Ark Mail data</h2>
+    <label class="check"><input type="radio" name="existing" value="use"> Use what is there (replaces this server's accounts and settings)</label>
+    <label class="check"><input type="radio" name="existing" value="replace"> Overwrite it with this server's data</label>
+  </div>
+  {% endif %}
+  {% for row in rows %}{{ field(row) }}{% endfor %}
+  <details class="card"><summary>Show or generate the encryption key</summary>
+    <p class="hint">Anyone with this key can read the stored data. Keep a copy somewhere safe.</p>
+    <div class="keybox"><input type="text" id="key-view" readonly value="{{ key_value }}" placeholder="No key set" spellcheck="false"><button type="button" class="btn small" id="gen-key">Generate new</button></div>
+    <p class="hint">Generating fills the field above. Paste it into the Encryption key box and save.</p>
+  </details>
+  <div class="save-bar"><button class="btn primary" type="submit" name="action" value="save">Save and switch</button><button class="btn" type="submit" name="action" value="test">Test connection</button></div>
+</form>
+{% endblock %}

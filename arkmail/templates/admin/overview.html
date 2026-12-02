@@ -1,0 +1,20 @@
+{% extends "admin/_layout.html" %}
+{% from "_icons.html" import icon %}
+{% block dash %}
+{% if checklist %}
+<section class="card">
+  <h2>Needs attention</h2>
+  <ul class="checklist">
+    {% for c in checklist %}<li class="{{ c.level }}">{{ icon('alert', 18) }}<span>{{ c.text }}</span>{% if c.link %}<a class="btn small" href="{{ c.link }}">{{ c.label }}</a>{% endif %}</li>{% endfor %}
+  </ul>
+</section>
+{% else %}
+<section class="card ok-card">{{ icon('check', 18) }} Everything looks good.</section>
+{% endif %}
+<section class="tiles">
+  <div class="tile"><span>Accounts</span><strong>{{ user_count }}</strong><small>{{ admins }} admin{{ '' if admins == 1 else 's' }}</small></div>
+  <div class="tile"><span>Mail</span><strong>{{ 'Connected' if mail_enabled else 'Not connected' }}</strong><small>{{ mail_domain }}</small></div>
+  <div class="tile"><span>Version</span><strong>{{ version }}</strong><small>up {{ uptime // 3600 }}h {{ uptime % 3600 // 60 }}m</small></div>
+</section>
+<p class="muted small">Data: {{ storage_desc }}</p>
+{% endblock %}

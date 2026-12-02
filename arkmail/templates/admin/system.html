@@ -1,0 +1,23 @@
+{% extends "admin/_layout.html" %}
+{% block dash %}
+<section class="card">
+  <dl class="facts">
+    <dt>Version</dt><dd>{{ version }}</dd>
+    <dt>Python</dt><dd>{{ python }}</dd>
+    <dt>Uptime</dt><dd>{{ uptime // 3600 }}h {{ uptime % 3600 // 60 }}m</dd>
+    <dt>Data</dt><dd>{{ storage_desc }}</dd>
+    <dt>Last write</dt><dd>{{ last_saved or 'none yet' }}{% if last_error %} <span class="err">(failed: {{ last_error }})</span>{% endif %}</dd>
+    <dt>Keep-alive</dt><dd>{{ ('running, ' ~ keepalive.last_status) if keepalive.running else 'off' }}</dd>
+  </dl>
+</section>
+<section class="card">
+  <h2>Session key</h2>
+  <p class="muted small">{{ 'Set in the environment (SECRET_KEY).' if key_from_env else 'Generated automatically and stored with your data.' }} Replacing it signs everyone out.</p>
+  {% if not key_from_env %}<form method="post" action="{{ url_for('admin.regenerate_secret') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn small danger" type="submit" data-confirm="Tap again to sign everyone out">Generate a new key</button></form>{% endif %}
+</section>
+<section class="card">
+  <h2>Recent log</h2>
+  <pre class="log">{% for line in logs %}{{ line }}
+{% endfor %}</pre>
+</section>
+{% endblock %}

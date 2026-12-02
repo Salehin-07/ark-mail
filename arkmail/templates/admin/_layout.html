@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}{{ title }} · Dashboard · {{ app_name }}{% endblock %}
+{% block content %}
+<div class="dash">
+  <nav class="dash-nav" aria-label="Dashboard">
+    {% for endpoint, label in nav %}<a href="{{ url_for(endpoint) }}" class="{{ 'active' if request.endpoint == endpoint }}">{{ label }}</a>{% endfor %}
+  </nav>
+  <div class="dash-body">
+    <h1>{{ title }}</h1>
+    {% block dash %}{% endblock %}
+  </div>
+</div>
+{% endblock %}

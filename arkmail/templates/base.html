@@ -1,0 +1,74 @@
+{% from "_icons.html" import icon, logo %}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="{{ theme_color }}">
+  <meta name="application-name" content="{{ app_name }}">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="{{ app_name }}">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <title>{% block title %}{{ app_name }}{% endblock %}</title>
+  <link rel="manifest" href="{{ url_for('pwa.manifest') }}">
+  <link rel="icon" href="{{ url_for('static', filename='favicon.svg') }}" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="{{ url_for('static', filename='icons/apple-touch-icon.png', v=asset_v) }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css', v=asset_v) }}">
+  <style>:root{--accent:{{ theme_color }}}</style>
+  <script src="{{ url_for('static', filename='js/app.js', v=asset_v) }}" defer></script>
+</head>
+<body data-user="{{ user.email if user else '' }}">
+{% if user %}
+<header class="topbar">
+  <button class="icon-btn" id="menu-toggle" type="button" aria-label="Main menu" aria-controls="sidebar" aria-expanded="false">{{ icon('menu') }}</button>
+  <a class="brand" href="{{ url_for('mail.index') }}">{{ logo(30) }}<span>{{ app_name }}</span></a>
+  <form class="search" action="{{ url_for('mail.folder', name=folder if folder in ('inbox','sent') else 'inbox') }}" method="get" role="search">
+    {{ icon('search', 18) }}
+    <input type="search" name="q" value="{{ q or '' }}" placeholder="Search mail" aria-label="Search mail" maxlength="200">
+  </form>
+  <details class="account-menu">
+    <summary class="avatar" style="--h: {{ user.email|hue }}" aria-label="Account menu">{{ user.name|initial }}</summary>
+    <div class="menu-panel">
+      <div class="menu-head">
+        <div class="avatar lg" style="--h: {{ user.email|hue }}">{{ user.name|initial }}</div>
+        <strong>{{ user.name }}</strong><span>{{ user.email }}</span>
+      </div>
+      <a href="{{ url_for('auth.account') }}">{{ icon('key', 18) }} Account</a>
+      {% if user.is_admin %}<a href="{{ url_for('admin.overview') }}">{{ icon('shield', 18) }} Dashboard</a>{% endif %}
+      <button type="button" id="install-app" hidden>{{ icon('download', 18) }} Install app</button>
+      <form method="post" action="{{ url_for('auth.logout') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit">{{ icon('logout', 18) }} Sign out</button>
+      </form>
+    </div>
+  </details>
+</header>
+{% if default_pw %}<div class="banner" role="alert">{{ icon('alert', 18) }}<span>The admin account still uses the default password.</span><a href="{{ url_for('auth.account') }}">Change it</a></div>{% endif %}
+<div class="shell">
+  <nav class="sidebar" id="sidebar" aria-label="Mailboxes">
+    <a class="compose-btn" href="{{ url_for('mail.compose') }}">{{ icon('edit') }}<span>Compose</span></a>
+    <a href="{{ url_for('mail.folder', name='inbox') }}" class="{{ 'active' if folder == 'inbox' }}">{{ icon('inbox') }}<span>Inbox</span></a>
+    <a href="{{ url_for('mail.folder', name='sent') }}" class="{{ 'active' if folder == 'sent' }}">{{ icon('send') }}<span>Sent</span></a>
+    {% if user.is_admin %}
+    <hr>
+    <a href="{{ url_for('admin.overview') }}" class="{{ 'active' if request.blueprint == 'admin' }}">{{ icon('shield') }}<span>Dashboard</span></a>
+    {% endif %}
+    <p class="sidebar-foot">{{ user.email }}</p>
+  </nav>
+  <div class="scrim" id="scrim" hidden></div>
+  <main class="content" id="main">
+    {% include "_flash.html" %}
+    {% block content %}{% endblock %}
+  </main>
+</div>
+<a class="fab" href="{{ url_for('mail.compose') }}" aria-label="Compose">{{ icon('edit', 24) }}</a>
+{% else %}
+<main class="auth">
+  {% include "_flash.html" %}
+  {% block auth %}{% endblock %}
+</main>
+{% endif %}
+</body>
+</html>

@@ -1,0 +1,49 @@
+{% extends "admin/_layout.html" %}
+{% from "_icons.html" import icon %}
+{% block dash %}
+<section class="card">
+  <h2>Create account</h2>
+  <form method="post" action="{{ url_for('admin.create_user') }}" class="create-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label class="field grow"><span>Address</span>
+      <div class="addr"><input name="local" required placeholder="alice" pattern="[A-Za-z0-9._+\-]+" autocomplete="off" autocapitalize="none"><em>@{{ mail_domain }}</em></div>
+    </label>
+    <label class="field grow"><span>Initial password</span><input type="text" name="password" required minlength="{{ min_length }}" autocomplete="off" placeholder="{{ min_length }}+ characters"></label>
+    <label class="check"><input type="checkbox" name="admin" value="1"> Admin</label>
+    <button class="btn primary" type="submit">Create</button>
+  </form>
+</section>
+<section class="card">
+  <h2>Accounts <span class="muted">({{ users|length }})</span></h2>
+  <ul class="user-list">
+    {% for u in users %}
+    <li>
+      <span class="avatar" style="--h: {{ u.email|hue }}">{{ u.name|initial }}</span>
+      <div class="grow"><strong>{{ u.email }}</strong>
+        <div class="muted small">{{ 'Root admin' if u.root else ('Admin' if u.is_admin else 'User') }}{% if u.created_at %} · created {{ u.created_at[:10] }}{% endif %}{% if u.default_password %} · default password{% endif %}</div></div>
+      <details class="row-actions"><summary class="btn small">Manage</summary>
+        <div class="row-panel">
+          <form method="post" action="{{ url_for('admin.reset_password', email=u.email) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="text" name="password" minlength="{{ min_length }}" required placeholder="New password" autocomplete="off">
+            <button class="btn small" type="submit">Reset password</button>
+          </form>
+          {% if not u.root %}
+          <form method="post" action="{{ url_for('admin.change_role', email=u.email) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="role" value="{{ 'user' if u.is_admin else 'admin' }}">
+            <button class="btn small" type="submit">{{ 'Make regular user' if u.is_admin else 'Make admin' }}</button>
+          </form>
+          {% if u.email != user.email %}
+          <form method="post" action="{{ url_for('admin.delete_user', email=u.email) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button class="btn small danger" type="submit" data-confirm="Tap again to delete" >{{ icon('trash', 16) }} Delete</button>
+          </form>
+          {% endif %}{% endif %}
+        </div>
+      </details>
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endblock %}

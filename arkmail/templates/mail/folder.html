@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% block title %}{{ title }} · {{ app_name }}{% endblock %}
+{% block content %}
+<div class="toolbar">
+  <h1 class="toolbar-title">{{ title }}{% if q %} <span class="muted">· “{{ q }}”</span>{% endif %}</h1>
+  <a class="icon-btn" href="{{ url_for('mail.folder', name=folder, q=q or None, refresh=1) }}" aria-label="Refresh" title="Refresh">{{ icon('refresh') }}</a>
+  <span class="spacer"></span>
+  {% if total %}<span class="pager-info">{{ start }}–{{ end }} of {{ total }}</span>{% endif %}
+  {% if page > 1 %}<a class="icon-btn" href="{{ url_for('mail.folder', name=folder, q=q or None, page=page-1) }}" aria-label="Newer">{{ icon('left') }}</a>{% endif %}
+  {% if page < pages %}<a class="icon-btn" href="{{ url_for('mail.folder', name=folder, q=q or None, page=page+1) }}" aria-label="Older">{{ icon('right') }}</a>{% endif %}
+</div>
+{% if error %}
+  <div class="flash error" role="alert">{{ error }}{% if user.is_admin %} <a href="{{ url_for('admin.mail') }}">Open Mail settings</a>{% endif %}</div>
+{% elif not messages %}
+  <section class="empty">
+    <p><strong>{{ 'No results found' if q else ('Your inbox is empty' if folder == 'inbox' else 'Nothing sent yet') }}</strong></p>
+    <p class="muted">{% if folder == 'inbox' and not q %}Messages sent to {{ user.email }} will show up here.{% elif q %}Try a different search.{% else %}Messages you send will show up here.{% endif %}</p>
+  </section>
+{% else %}
+<ul class="msg-list" data-folder="{{ folder }}">
+  {% for m in messages %}
+  <li>
+    <a class="msg-row" href="{{ url_for('mail.view', name=folder, email_id=m.id) }}" data-id="{{ m.id }}">
+      <span class="avatar" style="--h: {{ (m.sender_addr if folder == 'inbox' else (m.to[0] if m.to else 'x'))|hue }}">{{ (m.sender_name if folder == 'inbox' else (m.to[0] if m.to else '?'))|initial }}</span>
+      <span class="who">{% if folder == 'sent' %}To: {{ m.to|join(', ') }}{% else %}{{ m.sender_name }}{% endif %}</span>
+      <span class="subj">{{ m.subject }}</span>
+      <time class="when" data-ts="{{ m.created_at|utc_iso }}" datetime="{{ m.created_at|utc_iso }}">{{ m.created_at[:10] }}</time>
+    </a>
+  </li>
+  {% endfor %}
+</ul>
+{% endif %}
+{% endblock %}

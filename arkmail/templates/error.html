@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}{{ title }} · {{ app_name }}{% endblock %}
+{% macro body() %}
+<section class="empty">
+  <h1>{{ code }}</h1>
+  <p><strong>{{ title }}</strong></p>
+  {% if detail %}<p class="muted">{{ detail }}</p>{% endif %}
+  <a class="btn" href="{{ url_for('mail.index') }}">Back to mail</a>
+</section>
+{% endmacro %}
+{% block content %}{{ body() }}{% endblock %}
+{% block auth %}<section class="auth-card">{{ body() }}</section>{% endblock %}

@@ -1,0 +1,198 @@
+import json
+
+import resend
+
+from tests.conftest import login
+
+PW = "user-password-123"
+
+
+def make_user(client, local="alice"):
+    login(client)
+    r = client.post("/admin/users", data={"local": local, "password": PW})
+    assert r.status_code == 302
+    client.post("/logout")
+
+
+def test_healthz_is_public(client):
+    body = client.get("/healthz").get_json()
+    assert body["status"] == "ok" and body["version"]
+
+
+def test_requires_login_and_security_headers(client):
+    r = client.get("/mail/inbox")
+    assert r.status_code == 302 and "/login" in r.headers["Location"]
+    h = client.get("/login").headers
+    assert "frame-ancestors 'none'" in h["Content-Security-Policy"] and h["X-Content-Type-Options"] == "nosniff"
+
+
+def test_login_flow_and_open_redirect_guard(client):
+    make_user(client)
+    assert login(client, "alice@example.com", "nope").status_code == 401
+    r = client.post("/login?next=//evil.com", data={"email": "alice@example.com", "password": PW})
+    assert r.status_code == 302 and "evil.com" not in r.headers["Location"]
+
+
+def test_login_shows_no_success_noise(client, monkeypatch):
+    monkeypatch.setattr(resend.Emails.Receiving, "list", classmethod(lambda c, p=None: {"data": [], "has_more": False}))
+    r = client.post("/login", data={"email": "admin@example.com", "password": "ark"}, follow_redirects=True)
+    assert b"flash" not in r.data and b"saved-pill" not in r.data
+
+
+def test_non_admin_cannot_use_dashboard(client):
+    make_user(client)
+    login(client, "alice@example.com", PW)
+    for url in ("/admin/", "/admin/users", "/admin/mail", "/admin/storage", "/admin/system"):
+        assert client.get(url).status_code == 403
+    assert client.post("/admin/users", data={"local": "x", "password": PW}).status_code == 403
+    assert client.post("/admin/settings", data={"app_name": "Hacked"}).status_code == 403
+
+
+def test_every_dashboard_page_renders(admin):
+    for url in (
+        "/admin/",
+        "/admin/users",
+        "/admin/settings",
+        "/admin/security",
+        "/admin/keepalive",
+        "/admin/storage",
+        "/admin/system",
+        "/admin/mail?check=0",
+    ):
+        assert admin.get(url).status_code == 200, url
+
+
+def test_settings_save_shows_real_values_and_applies_live(admin, app):
+    page = admin.get("/admin/settings").data
+    assert b'value="Ark Mail"' in page and b'value="25"' in page  # actual values, not a "default" placeholder
+    r = admin.post(
+        "/admin/settings", data={"app_name": "Postbox", "page_size": "30", "theme_color": "#ff0000"}, follow_redirects=True
+    )
+    assert b"Saved" in r.data and b"Postbox" in r.data
+    assert app.extensions["settings"].page_size == 30
+    assert b"#ff0000" in admin.get("/manifest.webmanifest").data
+
+
+def test_invalid_setting_is_reported_inline_and_not_saved(admin, app):
+    r = admin.post("/admin/security", data={"min_password_length": "3"})
+    assert r.status_code == 200 and b"between 8 and 64" in r.data
+    assert app.extensions["settings"].min_password_length == 8
+
+
+def test_limits_update_flask_config_live(admin, app):
+    admin.post("/admin/mail", data={"max_attachment_mb": "20"})
+    assert app.config["MAX_CONTENT_LENGTH"] == 22 * 1024 * 1024
+    admin.post("/admin/security", data={"session_days": "30"})
+    assert app.config["PERMANENT_SESSION_LIFETIME"].days == 30
+
+
+def test_checklist_flags_default_password_only_until_changed(admin):
+    assert b"default password" in admin.get("/admin/").data
+    admin.post("/account", data={"current": "ark", "new": "better-password", "confirm": "better-password"})
+    assert b"default password" not in admin.get("/admin/").data
+
+
+def test_secret_key_is_generated_and_stable(env, storage):
+    from arkmail import create_app
+
+    a = create_app(env, storage, start_background=False)
+    b = create_app(env, storage, start_background=False)
+    assert len(a.config["SECRET_KEY"]) >= 48 and a.config["SECRET_KEY"] == b.config["SECRET_KEY"]
+    short = create_app({**env, "SECRET_KEY": "short"}, storage, start_background=False)
+    assert short.config["SECRET_KEY"] == a.config["SECRET_KEY"]
+    assert create_app({**env, "SECRET_KEY": "x" * 32}, storage, start_background=False).config["SECRET_KEY"] == "x" * 32
+
+
+def test_regenerating_the_session_key_signs_everyone_out(admin, app):
+    old = app.config["SECRET_KEY"]
+    r = admin.post("/admin/system/secret")
+    assert r.status_code == 302 and app.config["SECRET_KEY"] != old
+    assert admin.get("/mail/inbox").status_code == 302
+
+
+def test_two_step_delete_has_no_browser_dialog(admin):
+    page = admin.get("/admin/users").data
+    assert b"confirm(" not in page
+
+
+# -- PWA ---------------------------------------------------------------------------------------------
+def test_manifest_service_worker_and_icons(client):
+    m = client.get("/manifest.webmanifest")
+    data = json.loads(m.data)
+    assert m.mimetype == "application/manifest+json" and data["display"] == "standalone"
+    assert {i["sizes"] for i in data["icons"]} >= {"192x192", "512x512"} and data["share_target"]["action"] == "/compose"
+    sw = client.get("/sw.js")
+    assert sw.status_code == 200 and sw.headers["Service-Worker-Allowed"] == "/" and "javascript" in sw.mimetype
+    assert client.get("/offline").status_code == 200
+    for icon in data["icons"]:
+        assert client.get(icon["src"]).status_code == 200
+    assert b'rel="manifest"' in client.get("/login").data
+
+
+# -- mail ----------------------------------------------------------------------------------------------
+RECEIVED = [
+    {
+        "id": "r1",
+        "from": "Zed <zed@gmail.com>",
+        "to": ["alice@example.com"],
+        "subject": "Hello",
+        "created_at": "2026-01-02 10:00:00+00",
+    },
+    {"id": "r2", "from": "x@y.com", "to": ["bob@example.com"], "subject": "Secret", "created_at": "2026-01-03 10:00:00+00"},
+]
+
+
+def patch_resend(monkeypatch):
+    monkeypatch.setattr(resend.Emails.Receiving, "list", classmethod(lambda c, p=None: {"data": RECEIVED, "has_more": False}))
+    sent = [
+        {"id": "s1", "from": "alice@example.com", "to": ["q@z.com"], "subject": "Mine", "created_at": "2026-01-01T09:00:00Z"},
+        {"id": "s2", "from": "bob@example.com", "to": ["q@z.com"], "subject": "Bobs", "created_at": "2026-01-01T09:00:00Z"},
+    ]
+    monkeypatch.setattr(resend.Emails, "list", classmethod(lambda c, p=None: {"data": sent}))
+    monkeypatch.setattr(
+        resend.Emails.Receiving,
+        "get",
+        classmethod(
+            lambda c, i, p=None: {
+                **next(r for r in RECEIVED if r["id"] == i),
+                "html": "<p>hi</p><script>alert(1)</script><img src='https://t.example/p.png'>",
+                "text": "hi",
+            }
+        ),
+    )
+
+
+def test_mailboxes_are_isolated(client, monkeypatch):
+    patch_resend(monkeypatch)
+    make_user(client)
+    login(client, "alice@example.com", PW)
+    inbox = client.get("/mail/inbox").data
+    assert b"Hello" in inbox and b"Secret" not in inbox
+    sent = client.get("/mail/sent").data
+    assert b"Mine" in sent and b"Bobs" not in sent
+    assert client.get("/mail/inbox/r2").status_code == 404
+
+
+def test_message_html_is_sanitised_and_images_blocked(client, monkeypatch):
+    patch_resend(monkeypatch)
+    make_user(client)
+    login(client, "alice@example.com", PW)
+    r = client.get("/mail/inbox/r1")
+    assert b"alert(1)" not in r.data and b"sandbox=" in r.data
+    assert "img-src 'self' data:;" in r.headers["Content-Security-Policy"]
+    assert "https:" in client.get("/mail/inbox/r1?images=1").headers["Content-Security-Policy"]
+
+
+def test_mail_errors_stay_off_the_page_for_regular_users_but_are_explained(client, monkeypatch, app):
+    app.extensions["settings"].update({"resend_api_key": "re_x"})
+    app.extensions["mail"].enabled = False
+    make_user(client)
+    login(client, "alice@example.com", PW)
+    r = client.get("/mail/inbox")
+    assert b"Resend API key" in r.data and b"Open Mail settings" not in r.data
+
+
+def test_no_connection_banner_on_mail_pages_for_admin(admin, app):
+    app.extensions["settings"].update({}, reset={"resend_api_key"})
+    page = admin.get("/mail/inbox").data
+    assert b"RESEND_API_KEY" not in page
