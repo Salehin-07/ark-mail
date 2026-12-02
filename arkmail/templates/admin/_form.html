@@ -1,0 +1,38 @@
+{% macro field(row) -%}
+{% set f = row.field %}
+<div class="setting {{ 'has-error' if row.error }}">
+  <label for="s-{{ f.key }}">{{ f.label }}</label>
+  {% if f.kind == 'bool' %}
+    <span class="switch"><input type="hidden" name="{{ f.key }}" value="0"><input id="s-{{ f.key }}" type="checkbox" name="{{ f.key }}" value="1" {{ 'checked' if row.value in (True, 'True', '1', 1) }} {{ 'disabled' if f.key == 'storage_encrypt' and not passphrase_set }}><i aria-hidden="true"></i></span>
+  {% elif f.kind == 'choice' %}
+    <select id="s-{{ f.key }}" name="{{ f.key }}">{% for c in f.choices %}<option value="{{ c }}" {{ 'selected' if row.value == c }}>{{ c }}</option>{% endfor %}</select>
+  {% elif f.kind == 'textarea' %}
+    <textarea id="s-{{ f.key }}" name="{{ f.key }}" rows="3">{{ row.value }}</textarea>
+  {% elif f.kind == 'secret' %}
+    <input id="s-{{ f.key }}" type="password" name="{{ f.key }}" value="" placeholder="{{ 'Saved. Type to replace' if row.is_set else (f.placeholder or 'Not set') }}" autocomplete="new-password" spellcheck="false">
+  {% elif f.kind == 'color' %}
+    <input id="s-{{ f.key }}" type="color" name="{{ f.key }}" value="{{ row.value }}">
+  {% elif f.kind == 'int' %}
+    <input id="s-{{ f.key }}" type="number" inputmode="numeric" name="{{ f.key }}" value="{{ row.value }}" {% if f.min is not none %}min="{{ f.min }}"{% endif %} {% if f.max is not none %}max="{{ f.max }}"{% endif %}>
+  {% else %}
+    <input id="s-{{ f.key }}" type="text" name="{{ f.key }}" value="{{ row.value }}" placeholder="{{ f.placeholder }}" autocomplete="off" autocapitalize="none" spellcheck="false" {{ 'readonly' if f.readonly }}>
+  {% endif %}
+  {% if row.error %}<p class="err">{{ row.error }}</p>{% endif %}
+  {% if f.help %}<p class="hint">{{ f.help }}</p>{% endif %}
+  <p class="meta-line">
+    <code>{{ row.env }}</code>
+    <span class="src {{ row.source }}">{{ {'dashboard': 'saved here', 'env': 'from environment', 'default': 'default'}[row.source] }}</span>
+    {% if row.source == 'dashboard' and not f.readonly %}<button class="link-btn" type="submit" name="reset" value="{{ f.key }}" formnovalidate>Reset</button>{% endif %}
+    {% if f.kind == 'secret' and row.is_set and row.source == 'dashboard' %}<button class="link-btn danger" type="submit" name="clear" value="{{ f.key }}" formnovalidate>Remove</button>{% endif %}
+  </p>
+</div>
+{%- endmacro %}
+
+{% macro form(rows, errors, endpoint, action_label='Save changes') -%}
+<form method="post" class="settings-form" novalidate>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  {% if errors and errors.get('_') %}<div class="flash error" role="alert">{{ errors['_'] }}</div>{% endif %}
+  {% for row in rows %}{{ field(row) }}{% endfor %}
+  <div class="save-bar"><button class="btn primary" type="submit">{{ action_label }}</button></div>
+</form>
+{%- endmacro %}

@@ -1,0 +1,19 @@
+# Render Blueprint: New -> Blueprint -> pick this repo. Nothing has to be filled in: open the URL, sign in
+# with admin@<domain> / ark, then finish setup in the dashboard (Resend key, domain, storage).
+services:
+  - type: web
+    name: ark-mail
+    runtime: docker
+    plan: free
+    region: oregon
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /healthz
+    autoDeploy: true
+    envVars:
+      - key: SECRET_KEY
+        generateValue: true
+      # To keep accounts and settings across redeploys on the free plan, add these three in the
+      # Render dashboard (Environment) after the first deploy. See docs/DEPLOY.md.
+      #   GITHUB_STORAGE_REPO    owner/ark-mail-data   (a separate, private repository)
+      #   GITHUB_STORAGE_TOKEN   fine-grained token, Contents: read & write on that repo
+      #   STORAGE_PASSPHRASE     optional; encrypts the stored data (env only, never saved, unrecoverable if lost)

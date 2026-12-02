@@ -1,0 +1,6 @@
+{% with messages = get_flashed_messages(with_categories=true) %}
+{% for category, message in messages %}
+{% if category == 'saved' %}<div class="saved-pill" role="status">{{ message }}</div>
+{% else %}<div class="flash {{ category }}" role="{{ 'alert' if category == 'error' else 'status' }}">{{ message }}</div>{% endif %}
+{% endfor %}
+{% endwith %}

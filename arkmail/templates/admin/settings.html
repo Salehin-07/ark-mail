@@ -1,0 +1,13 @@
+{% extends "admin/_layout.html" %}
+{% from "admin/_form.html" import form %}
+{% block dash %}
+{{ form(rows, errors, endpoint) }}
+{% if keepalive is defined %}
+<section class="card">
+  <h2>Status</h2>
+  <p>{% if keepalive.running %}Running: pinging <code>{{ keepalive.url }}</code> every {{ keepalive.interval|int }} s.{% else %}Not running.{% endif %}
+    {% if keepalive.last_at %}<br><span class="muted">Last ping {{ keepalive.last_at }}: {{ keepalive.last_status }}</span>{% endif %}</p>
+  <form method="post" action="{{ url_for('admin.keepalive_ping') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn small" type="submit">Ping now</button></form>
+</section>
+{% endif %}
+{% endblock %}

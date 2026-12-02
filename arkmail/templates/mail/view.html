@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% block title %}{{ msg.subject }} · {{ app_name }}{% endblock %}
+{% block content %}
+<div class="toolbar">
+  <a class="icon-btn" href="{{ url_for('mail.folder', name=folder) }}" aria-label="Back to {{ title }}" title="Back">{{ icon('back') }}</a>
+  <span class="spacer"></span>
+  <a class="icon-btn" href="{{ url_for('mail.compose', ref=msg.id, folder=folder, mode='reply') }}" aria-label="Reply" title="Reply">{{ icon('reply') }}</a>
+  {% if folder == 'inbox' %}<a class="icon-btn" href="{{ url_for('mail.compose', ref=msg.id, folder=folder, mode='replyall') }}" aria-label="Reply all" title="Reply all">{{ icon('replyall') }}</a>{% endif %}
+  <a class="icon-btn" href="{{ url_for('mail.compose', ref=msg.id, folder=folder, mode='forward') }}" aria-label="Forward" title="Forward">{{ icon('forward') }}</a>
+</div>
+<article class="message" data-id="{{ msg.id }}" data-folder="{{ folder }}">
+  <h1 class="subject">{{ msg.subject }}</h1>
+  <header class="msg-head">
+    <span class="avatar lg" style="--h: {{ msg.sender_addr|hue }}">{{ msg.sender_name|initial }}</span>
+    <div class="meta">
+      <div><strong>{{ msg.sender_name }}</strong> <span class="muted addr-chip">&lt;{{ msg.sender_addr }}&gt;</span></div>
+      <details class="recipients"><summary class="muted small">to {{ 'me' if msg.to == [user.email] else msg.to|join(', ') }}</summary>
+        <dl class="small">
+          <dt>From</dt><dd>{{ msg.sender }}</dd>
+          <dt>To</dt><dd>{{ msg.to|join(', ') }}</dd>
+          {% if msg.cc %}<dt>Cc</dt><dd>{{ msg.cc|join(', ') }}</dd>{% endif %}
+        </dl>
+      </details>
+    </div>
+    <time class="when" data-ts="{{ msg.created_at|utc_iso }}" data-long="1" datetime="{{ msg.created_at|utc_iso }}">{{ msg.created_at[:16] }}</time>
+  </header>
+  {% if has_images and not show_images %}
+  <div class="flash info">Images are hidden to protect your privacy. <a href="{{ url_for('mail.view', name=folder, email_id=msg.id, images=1) }}">Display images</a></div>
+  {% endif %}
+  {% if doc %}
+  <iframe class="mail-body" title="Message body" sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer" srcdoc="{{ doc }}"></iframe>
+  {% else %}
+  <pre class="mail-text">{{ msg.text or '(no content)' }}</pre>
+  {% endif %}
+  {% if msg.attachments %}
+  <section class="attachments" aria-label="Attachments">
+    {% for a in msg.attachments %}
+    <a class="chip" href="{{ url_for('mail.attachment', email_id=msg.id, attachment_id=a.id) }}">{{ icon('clip', 16) }} {{ a.filename or 'attachment' }}{% if a.size %} <span class="muted small">({{ (a.size / 1024)|round|int }} KB)</span>{% endif %}</a>
+    {% endfor %}
+  </section>
+  {% endif %}
+  <footer class="reply-bar">
+    <a class="btn" href="{{ url_for('mail.compose', ref=msg.id, folder=folder, mode='reply') }}">{{ icon('reply', 18) }} Reply</a>
+    <a class="btn" href="{{ url_for('mail.compose', ref=msg.id, folder=folder, mode='forward') }}">{{ icon('forward', 18) }} Forward</a>
+  </footer>
+</article>
+{% endblock %}

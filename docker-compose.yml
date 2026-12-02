@@ -1,0 +1,15 @@
+# docker compose up -d   ->  http://localhost:8000   (sign in: admin@<MAIL_DOMAIN> / ark)
+services:
+  ark-mail:
+    image: ghcr.io/salehin-07/ark-mail:latest
+    # build: .          # uncomment to build from this checkout instead
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    env_file:
+      - path: .env      # optional; copy env.example to .env
+        required: false
+    volumes:
+      - ark-mail-data:/data
+volumes:
+  ark-mail-data:

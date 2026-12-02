@@ -1,0 +1,27 @@
+{% extends "admin/_layout.html" %}
+{% from "admin/_form.html" import form %}
+{% block dash %}
+<section class="card status {{ report.state if report else 'off' }}">
+  <h2>Resend domain</h2>
+  {% if report %}
+    <p>{{ report.detail }}</p>
+    {% if report.records %}
+    <div class="table-wrap"><table class="dns">
+      <thead><tr><th>Type</th><th>Name</th><th>Value</th><th>Status</th></tr></thead>
+      <tbody>{% for r in report.records %}<tr><td>{{ r.type }}{% if r.priority %} ({{ r.priority }}){% endif %}</td><td><code>{{ r.name }}</code></td><td><code class="wrap">{{ r.value }}</code></td><td class="st {{ r.status }}">{{ r.status }}</td></tr>{% endfor %}</tbody>
+    </table></div>
+    {% endif %}
+  {% else %}<p class="muted">Not checked.</p>{% endif %}
+  <p><a class="btn small" href="{{ url_for('admin.mail') }}">Check again</a></p>
+</section>
+<section class="card">
+  <h2>Send a test message</h2>
+  <p class="muted small">Sends one real message from {{ user.email }} and shows exactly what Resend answers.</p>
+  <form method="post" action="{{ url_for('admin.mail_test') }}" class="create-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label class="field grow"><span>To</span><input type="email" name="to" value="{{ user.email }}" autocomplete="off" inputmode="email"></label>
+    <button class="btn" type="submit">Send test</button>
+  </form>
+</section>
+{{ form(rows, errors, endpoint) }}
+{% endblock %}
