@@ -45,12 +45,35 @@
   const article = $("article.message[data-folder=inbox]");
   if (article) { const s = readSet(); s.add(article.dataset.id); saveSet(s); }
 
-  // Auto-size the sandboxed message iframe
+  // Fit the sandboxed message iframe: grow to the content's height and shrink wide (desktop-width) emails to the screen.
   const frame = $("iframe.mail-body");
   if (frame) {
-    const fit = () => { try { frame.style.height = frame.contentDocument.documentElement.scrollHeight + 8 + "px"; } catch { /* cross-origin */ } };
-    frame.addEventListener("load", () => { fit(); $$("img", frame.contentDocument).forEach((i) => i.addEventListener("load", fit)); });
-    window.addEventListener("resize", fit);
+    const fit = () => {
+      let doc; try { doc = frame.contentDocument; } catch { return; }
+      const wrap = doc && doc.getElementById("ark-wrap");
+      if (!wrap) return;
+      doc.documentElement.style.overflow = "hidden";
+      wrap.style.transform = ""; wrap.style.width = "";
+      const avail = frame.clientWidth - 2, natural = Math.max(doc.documentElement.scrollWidth, wrap.scrollWidth);
+      if (natural > avail + 1 && avail > 0) {
+        const r = avail / natural;
+        wrap.style.width = natural + "px"; wrap.style.transformOrigin = "0 0"; wrap.style.transform = `scale(${r})`;
+        frame.style.height = Math.ceil(wrap.offsetHeight * r) + 4 + "px";
+      } else {
+        frame.style.height = Math.ceil(wrap.offsetHeight) + 4 + "px";
+      }
+    };
+    const start = () => {
+      fit();
+      let doc; try { doc = frame.contentDocument; } catch { return; }
+      $$("img", doc).forEach((i) => { if (!i.complete) { i.addEventListener("load", fit); i.addEventListener("error", fit); } });
+      if (doc.fonts && doc.fonts.ready) doc.fonts.ready.then(fit);
+      setTimeout(fit, 400);
+    };
+    frame.addEventListener("load", start);
+    if (frame.contentDocument && frame.contentDocument.readyState === "complete") start();
+    let w = frame.clientWidth;
+    window.addEventListener("resize", () => { if (frame.clientWidth !== w) { w = frame.clientWidth; fit(); } });
   }
 
   // Compose

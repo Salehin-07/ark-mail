@@ -25,18 +25,15 @@
     </div>
     <time class="when" data-ts="{{ msg.created_at|utc_iso }}" data-long="1" datetime="{{ msg.created_at|utc_iso }}">{{ msg.created_at[:16] }}</time>
   </header>
-  {% if has_images and not show_images %}
-  <div class="flash info">Images are hidden to protect your privacy. <a href="{{ url_for('mail.view', name=folder, email_id=msg.id, images=1) }}">Display images</a></div>
-  {% endif %}
   {% if doc %}
   <iframe class="mail-body" title="Message body" sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer" srcdoc="{{ doc }}"></iframe>
   {% else %}
-  <pre class="mail-text">{{ msg.text or '(no content)' }}</pre>
+  <div class="mail-text">{{ (msg.text or '(no content)')|linkify }}</div>
   {% endif %}
-  {% if msg.attachments %}
+  {% if files %}
   <section class="attachments" aria-label="Attachments">
-    {% for a in msg.attachments %}
-    <a class="chip" href="{{ url_for('mail.attachment', email_id=msg.id, attachment_id=a.id) }}">{{ icon('clip', 16) }} {{ a.filename or 'attachment' }}{% if a.size %} <span class="muted small">({{ (a.size / 1024)|round|int }} KB)</span>{% endif %}</a>
+    {% for a in files %}
+    <a class="chip" href="{{ url_for('mail.attachment', email_id=msg.id, attachment_id=a.id) }}">{{ icon('clip', 16) }} {{ a.filename or 'attachment' }}{% if a.size %} <span class="muted small">({{ ((a.size / 1024)|round|int) if a.size >= 1024 else 1 }} KB)</span>{% endif %}</a>
     {% endfor %}
   </section>
   {% endif %}

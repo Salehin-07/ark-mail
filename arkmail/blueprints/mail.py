@@ -1,22 +1,87 @@
 from __future__ import annotations
 
 import hashlib
+import html as _html
 import math
+import re
 from email.utils import formataddr, parseaddr
 
 from flask import Blueprint, abort, current_app, flash, g, redirect, render_template, request, url_for
+from markupsafe import Markup
 
 from arkmail.extensions import limiter, user_or_ip
 from arkmail.mail import MailError, NotFound, addr_of, split_addresses
-from arkmail.security import login_required, sanitize_html
+from arkmail.security import body_attrs, login_required, sanitize_html
 
 bp = Blueprint("mail", __name__)
 FOLDERS = {"inbox": "Inbox", "sent": "Sent"}
-_FRAME_HEAD = (
-    "<base target=_blank><style>html{color-scheme:light}"
-    "body{margin:0;font:14px/1.5 Arial,Helvetica,sans-serif;color:#202124;overflow-wrap:anywhere}"
-    "img{max-width:100%;height:auto}table{max-width:100%}a{color:#1a73e8}</style>"
+_FRAME_CSS = (
+    "html{color-scheme:light;-webkit-text-size-adjust:100%}"
+    "body{margin:0;padding:0;font:14px/1.5 -apple-system,'Segoe UI',Roboto,Arial,Helvetica,sans-serif;color:#202124;"
+    "background:#fff;overflow-wrap:anywhere;word-break:normal}"
+    "#ark-wrap{display:block;width:100%;box-sizing:border-box}"
+    "img{max-width:100%;height:auto;border:0}table{max-width:100%}pre{white-space:pre-wrap}"
+    "a{color:#1a73e8}blockquote{margin:8px 0 8px 4px;padding-left:12px;border-left:3px solid #dadce0;color:#5f6368}"
 )
+_FRAME_META = (
+    '<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><base target="_blank">'
+    "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; img-src https: data: 'self'; "
+    "style-src 'unsafe-inline'\">"
+)
+_URL = re.compile(r"(https?://[^\s<>\"']+|www\.[^\s<>\"']+)", re.I)
+_CID = re.compile(r"""(src\s*=\s*["']?)cid:([^"'\s>]+)""", re.I)
+_HTTP_IMG = re.compile(r"""(<(?:img|td|th|table)\b[^>]*?\b(?:src|background)=")http://""", re.I)
+
+
+def build_frame(body_html: str, raw_html: str) -> str:
+    """The full document shown inside the sandboxed iframe."""
+    style = _html.escape(body_attrs(raw_html), quote=True)
+    return (
+        f"<!doctype html><html><head>{_FRAME_META}<style>{_FRAME_CSS}</style></head>"
+        f'<body style="{style}"><div id="ark-wrap">{body_html}</div></body></html>'
+    )
+
+
+def _inline_images(raw: str, msg) -> tuple[str, set[str]]:
+    """Point cid: images at the message's attachments so inline pictures display."""
+    by_cid = {(a.get("content_id") or "").strip("<> "): a.get("id") for a in msg.attachments if a.get("content_id")}
+    used: set[str] = set()
+
+    def swap(m):
+        aid = by_cid.get(m.group(2).strip("<> "))
+        if not aid:
+            return m.group(0)
+        used.add(aid)
+        quote = '"' if not m.group(1).endswith(("'", '"')) else ""
+        return f"{m.group(1)}{quote}{url_for('mail.attachment', email_id=msg.id, attachment_id=aid)}{quote}"
+
+    return _CID.sub(swap, raw), used
+
+
+@bp.app_template_filter("linkify")
+def linkify(text: str) -> Markup:
+    """Plain-text mail: escape everything, make links clickable, dim the quoted reply lines."""
+
+    def link(m):
+        url = m.group(0)
+        trail = ""
+        while url and url[-1] in ".,;:!?)]}'\"":
+            trail = url[-1] + trail
+            url = url[:-1]
+        href = url if url.lower().startswith("http") else "https://" + url
+        return f'<a href="{_html.escape(href, quote=True)}" target="_blank" rel="noopener noreferrer nofollow">{_html.escape(url)}</a>{_html.escape(trail)}'
+
+    out = []
+    for line in (text or "").replace("\r\n", "\n").replace("\r", "\n").split("\n"):
+        pieces, last = [], 0
+        for m in _URL.finditer(line):
+            pieces.append(_html.escape(line[last : m.start()]))
+            pieces.append(link(m))
+            last = m.end()
+        pieces.append(_html.escape(line[last:]))
+        html_line = "".join(pieces)
+        out.append(f'<span class="q">{html_line}</span>' if line.lstrip().startswith(">") else html_line)
+    return Markup("\n".join(out))  # noqa: S704 - every fragment above is escaped
 
 
 def _svc():
@@ -81,8 +146,6 @@ def folder(name: str):
 @login_required
 def view(name: str, email_id: str):
     name = _folder(name)
-    show_images = request.args.get("images") == "1"
-    g.allow_remote_images = show_images
     try:
         msg = _svc().get_message(g.user.email, name, email_id)
     except NotFound:
@@ -90,16 +153,20 @@ def view(name: str, email_id: str):
     except MailError as exc:
         flash(str(exc), "error")
         return redirect(url_for("mail.folder", name=name))
-    body_html = sanitize_html(msg.html) if msg.html else ""
-    doc = _FRAME_HEAD + body_html if body_html else ""
+    doc, used = "", set()
+    if msg.html.strip():
+        raw, used = _inline_images(msg.html, msg)
+        body_html = _HTTP_IMG.sub(r"\1https://", sanitize_html(raw)).strip()
+        if body_html:
+            doc = build_frame(body_html, msg.html)
+    files = [a for a in msg.attachments if a.get("id") not in used]
     return render_template(
         "mail/view.html",
         folder=name,
         title=FOLDERS[name],
         msg=msg,
         doc=doc,
-        has_images=bool(body_html) and "<img" in body_html,
-        show_images=show_images,
+        files=files,
     )
 
 
@@ -134,7 +201,7 @@ def _blank_form() -> dict[str, str]:
 @limiter.limit(_send_day, methods=["POST"], key_func=user_or_ip)
 def compose():
     form = _blank_form()
-    sig = _settings().signature
+    sig = (g.user.signature or _settings().signature or "").strip("\n")
     if request.method == "GET":
         ref, mode = request.args.get("ref"), request.args.get("mode", "reply")
         if ref:
@@ -160,8 +227,12 @@ def compose():
             form["to"] = request.args.get("to", "")[:500]
             form["subject"] = request.args.get("subject", "")[:300]
             form["body"] = request.args.get("body", "")[:5000]
-        if sig and not ref:
-            form["body"] = (form["body"] + "\n\n-- \n" + sig) if form["body"] else "\n\n-- \n" + sig
+        if sig:
+            block = "\n\n-- \n" + sig
+            if ref:  # replies and forwards: signature above the quoted text
+                form["body"] = block + form["body"]
+            else:
+                form["body"] = (form["body"] + block) if form["body"] else block
         return render_template("mail/compose.html", form=form)
 
     for key in form:

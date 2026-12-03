@@ -47,7 +47,7 @@ A mailbox is simply an address. Users see mail addressed to them (To/Cc/Bcc) and
 
 ## Security
 
-CSRF on every form; cookies are `HttpOnly`, `SameSite=Lax` and `Secure` over HTTPS; sessions end when a password changes; sign-in and sending are rate limited; received HTML is sanitised and shown in a sandboxed frame with remote images blocked until you ask; strict CSP. Secrets are write-only in the dashboard. Lost the admin password? Set `RESET_ADMIN_PASSWORD` once, or run `python -m arkmail reset-password`.
+CSRF on every form; cookies are `HttpOnly`, `SameSite=Lax` and `Secure` over HTTPS; sessions end when a password changes; sign-in and sending are rate limited; received HTML is sanitised and shown in a script-less sandboxed frame with its own CSP; strict CSP. Secrets are write-only in the dashboard. Lost the admin password? Set `RESET_ADMIN_PASSWORD` once, or run `python -m arkmail reset-password`.
 
 ## Development
 

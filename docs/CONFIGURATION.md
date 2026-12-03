@@ -25,7 +25,7 @@ Nothing is required. With no configuration at all the app starts, creates `admin
 |---|---|---|---|
 | `MAIL_DOMAIN` | Mail domain | host of the public URL, else `localhost` | Every address is name@this-domain. It must be verified in Resend. Changing it renames all accounts to the new domain. |
 | `RESEND_API_KEY` | Resend API key | empty | Create one at resend.com/api-keys. Full access is needed to list received mail. |
-| `SIGNATURE` | Signature | empty | Added to the bottom of every new message. |
+| `SIGNATURE` | Default signature | empty | Default signature, used for people who have not set their own under Account. |
 | `MAIL_CACHE_SECONDS` | Mailbox cache (seconds) | `20` | How long a mailbox listing is reused before asking Resend again. |
 | `MAIL_MAX_SCAN` | Messages scanned per folder | `300` | Resend has no per-address query, so the newest N account-wide messages are scanned. |
 | `MAX_ATTACHMENT_MB` | Attachment limit (MB per message) | `10` | Resend allows 40 MB per email including encoding overhead. |

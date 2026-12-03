@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from functools import wraps
 from urllib.parse import urlparse
 
@@ -82,7 +83,7 @@ _CSP = (
 
 
 def apply_headers(response):
-    img = "'self' data: https:" if getattr(g, "allow_remote_images", False) else "'self' data:"
+    img = "'self' data: https:"
     response.headers.setdefault("Content-Security-Policy", _CSP.format(img=img))
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
     response.headers.setdefault("X-Frame-Options", "DENY")
@@ -95,22 +96,57 @@ def apply_headers(response):
     return response
 
 
-_ALLOWED_ATTRS = {"*": {"style", "class", "align", "width", "height", "dir"}}
+_TAGS = set(nh3.ALLOWED_TAGS) | {"style", "font", "center", "big", "colgroup", "col", "s", "strike", "u"}
+_COMMON = {"style", "class", "id", "align", "width", "height", "dir", "lang", "title", "valign", "bgcolor"}
+_ATTRS = {
+    **{t: set(a) for t, a in nh3.ALLOWED_ATTRIBUTES.items()},
+    "*": _COMMON,
+    "a": {"href", "title", "name"},
+    "img": {"src", "alt", "width", "height", "border", "hspace", "vspace"},
+    "font": {"color", "face", "size"},
+    "td": {"colspan", "rowspan", "nowrap", "background"},
+    "th": {"colspan", "rowspan", "nowrap", "background"},
+    "table": {"border", "cellpadding", "cellspacing", "background"},
+    "col": {"span"},
+    "colgroup": {"span"},
+    "ol": {"start", "type"},
+    "ul": {"type"},
+    "li": {"value"},
+}
+_BODY = re.compile(r"<body\b([^>]*)>", re.I)
+_ATTR = re.compile(r"""([a-z-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')""", re.I)
+_SAFE_CSS = re.compile(r"^[\w\s#%.,:;()!\-'\"/+]*$")
+
+
+def body_attrs(raw: str) -> str:
+    """Carry the <body> background/colour over to the wrapper, because the <body> tag itself is stripped."""
+    m = _BODY.search(raw or "")
+    if not m:
+        return ""
+    attrs = {k.lower(): (a or b) for k, a, b in _ATTR.findall(m.group(1))}
+    css = []
+    if attrs.get("bgcolor"):
+        css.append(f"background-color:{attrs['bgcolor']}")
+    if attrs.get("text"):
+        css.append(f"color:{attrs['text']}")
+    if attrs.get("style"):
+        css.append(attrs["style"])
+    value = ";".join(css)
+    return value if _SAFE_CSS.match(value) and "url(" not in value.lower() and "expression" not in value.lower() else ""
 
 
 def sanitize_html(raw: str) -> str:
-    """Strip scripts, forms, event handlers and non-http(s)/mailto links from received HTML."""
+    """Make received HTML safe to show: no scripts, forms, event handlers, embeds or odd link schemes.
+
+    Layout is kept: <style> blocks, inline styles, classes, tables and fonts survive, because real-world mail
+    depends on them. The result is only ever displayed inside a script-less sandboxed iframe with a strict CSP.
+    """
     return nh3.clean(
         raw,
-        attributes={
-            **nh3.ALLOWED_ATTRIBUTES,
-            "*": _ALLOWED_ATTRS["*"],
-            "a": {"href", "title"},
-            "img": {"src", "alt", "width", "height"},
-            "td": {"colspan", "rowspan", "bgcolor", "valign"},
-            "th": {"colspan", "rowspan", "bgcolor", "valign"},
-            "table": {"border", "cellpadding", "cellspacing", "bgcolor"},
-        },
-        url_schemes={"http", "https", "mailto"},
+        tags=_TAGS,
+        attributes=_ATTRS,
+        clean_content_tags={"script", "noscript", "template", "title"},
+        url_schemes={"http", "https", "mailto", "tel"},
         link_rel="noopener noreferrer nofollow",
+        strip_comments=True,
     )

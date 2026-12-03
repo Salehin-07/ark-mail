@@ -91,8 +91,11 @@ summary.avatar { cursor: pointer; } summary::-webkit-details-marker { display: n
 .msg-head .meta { flex: 1; min-width: 0; overflow-wrap: anywhere; } .msg-head .when { color: var(--muted); font-size: 12px; white-space: nowrap; }
 .recipients summary { cursor: pointer; list-style: none; } .recipients dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; margin: 6px 0; color: var(--muted); }
 .recipients dd { margin: 0; overflow-wrap: anywhere; }
-.mail-body { width: 100%; min-height: 160px; border: 0; background: #fff; border-radius: 8px; display: block; }
-.mail-text { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; font-size: 15px; margin: 0; }
+.mail-body { width: 100%; min-height: 80px; height: 200px; border: 1px solid var(--line); background: #fff; border-radius: 8px; display: block; box-sizing: border-box; overflow: hidden; }
+.mail-text { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; font-size: 15px; line-height: 1.6; margin: 0; padding: 4px 0; }
+.mail-text a { word-break: break-all; }
+.mail-text .q { color: var(--muted); display: inline-block; border-left: 3px solid var(--line); padding-left: 10px; margin-left: 2px; }
+.card textarea { width: 100%; resize: vertical; font: inherit; }
 .attachments { display: flex; flex-wrap: wrap; gap: 8px; margin: 20px 0 0; }
 .chip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border: 1px solid var(--line); border-radius: 16px; color: var(--text); }
 .chip:hover { background: var(--surface-2); text-decoration: none; }

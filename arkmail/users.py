@@ -6,7 +6,7 @@ import hashlib
 import re
 import secrets
 import threading
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
@@ -19,6 +19,7 @@ if TYPE_CHECKING:
 
 DEFAULT_PASSWORD = "ark"
 MAX_PASSWORD = 128
+MAX_SIGNATURE = 1000
 LOCAL_PART = re.compile(r"^[a-z0-9](?:[a-z0-9._+-]{0,62}[a-z0-9])?$")
 _DUMMY_HASH = generate_password_hash("not-a-real-password")
 
@@ -35,6 +36,7 @@ class User:
     password_hash: str
     root: bool = False
     default_password: bool = False
+    signature: str = ""
 
     @property
     def is_admin(self) -> bool:
@@ -55,6 +57,8 @@ class User:
             rec["root"] = True
         if self.default_password:
             rec["default_password"] = True
+        if self.signature:
+            rec["signature"] = self.signature
         return rec
 
 
@@ -82,6 +86,7 @@ class UserStore:
                 rec["password_hash"],
                 bool(rec.get("root")),
                 bool(rec.get("default_password")),
+                rec.get("signature", ""),
             )
             for email, rec in self._state.data["users"].items()
         }
@@ -144,7 +149,21 @@ class UserStore:
             old = self.get(email)
             if old is None:
                 raise UserError("No such user")
-            new = User(old.email, old.role, old.created_at, generate_password_hash(password), old.root, False)
+            new = replace(old, password_hash=generate_password_hash(password), default_password=False)
+            with self._state.mutate() as data:
+                data["users"][old.email] = new.record()
+            return new
+
+    def set_signature(self, email: str, signature: str) -> User:
+        """Any user may set their own signature; it is appended to the mail they write."""
+        signature = (signature or "").replace("\r\n", "\n").replace("\r", "\n").strip()
+        if len(signature) > MAX_SIGNATURE:
+            raise UserError(f"Signature must be at most {MAX_SIGNATURE} characters")
+        with self._lock:
+            old = self.get(email)
+            if old is None:
+                raise UserError("No such user")
+            new = replace(old, signature=signature)
             with self._state.mutate() as data:
                 data["users"][old.email] = new.record()
             return new
@@ -158,7 +177,7 @@ class UserStore:
                 raise UserError("No such user")
             if old.root:
                 raise UserError("The root account is always an admin")
-            new = User(old.email, role, old.created_at, old.password_hash, False, old.default_password)
+            new = replace(old, role=role, root=False)
             with self._state.mutate() as data:
                 data["users"][old.email] = new.record()
             return new

@@ -124,7 +124,13 @@ FIELDS: tuple[Field, ...] = (
         placeholder="re_…",
         help="Create one at resend.com/api-keys. Full access is needed to list received mail.",
     ),
-    Field("signature", "Signature", "mail", "textarea", help="Added to the bottom of every new message."),
+    Field(
+        "signature",
+        "Default signature",
+        "mail",
+        "textarea",
+        help="Default signature, used for people who have not set their own under Account.",
+    ),
     Field(
         "mail_cache_seconds",
         "Mailbox cache (seconds)",

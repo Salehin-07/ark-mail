@@ -5,6 +5,13 @@
   <h1>Account</h1>
   <p class="muted">Signed in as <strong>{{ user.email }}</strong></p>
   <form method="post" class="card stack">
+    <h2>Signature</h2>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="action" value="signature">
+    <label class="field"><span>Added to the bottom of the mail you write</span><textarea name="signature" rows="4" maxlength="{{ max_signature }}" placeholder="{{ 'Leave empty to use the default signature' if default_signature else 'Your name, title, phone…' }}">{{ user.signature }}</textarea><small class="hint">Plain text, up to {{ max_signature }} characters.{% if default_signature %} Empty means the site-wide default is used.{% endif %}</small></label>
+    <button class="btn primary" type="submit">Save signature</button>
+  </form>
+  <form method="post" class="card stack">
     <h2>Change password</h2>
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <label class="field"><span>Current password</span><input type="password" name="current" required autocomplete="current-password"></label>

@@ -4,7 +4,7 @@ from flask import Blueprint, current_app, flash, g, redirect, render_template, r
 
 from arkmail.extensions import limiter
 from arkmail.security import login_required, login_user, safe_next
-from arkmail.users import UserError
+from arkmail.users import MAX_SIGNATURE, UserError
 
 bp = Blueprint("auth", __name__)
 
@@ -40,8 +40,16 @@ def logout():
 @login_required
 def account():
     users = current_app.extensions["users"]
+    settings = current_app.extensions["settings"]
     if request.method == "POST":
-        if not users.authenticate(g.user.email, request.form.get("current", "")):
+        if request.form.get("action") == "signature":
+            try:
+                users.set_signature(g.user.email, request.form.get("signature", ""))
+            except UserError as exc:
+                flash(str(exc), "error")
+            else:
+                return redirect(url_for("auth.account"))
+        elif not users.authenticate(g.user.email, request.form.get("current", "")):
             flash("Current password is incorrect.", "error")
         elif request.form.get("new") != request.form.get("confirm"):
             flash("New passwords do not match.", "error")
@@ -54,4 +62,9 @@ def account():
                 login_user(users.get(g.user.email))
                 flash("Saved", "saved")
                 return redirect(url_for("auth.account"))
-    return render_template("account.html", min_length=max(8, current_app.extensions["settings"].min_password_length))
+    return render_template(
+        "account.html",
+        min_length=max(8, settings.min_password_length),
+        default_signature=settings.signature,
+        max_signature=MAX_SIGNATURE,
+    )

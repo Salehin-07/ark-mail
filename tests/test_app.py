@@ -173,14 +173,66 @@ def test_mailboxes_are_isolated(client, monkeypatch):
     assert client.get("/mail/inbox/r2").status_code == 404
 
 
-def test_message_html_is_sanitised_and_images_blocked(client, monkeypatch):
+def test_message_html_is_sanitised_and_images_show_without_asking(client, monkeypatch):
     patch_resend(monkeypatch)
     make_user(client)
     login(client, "alice@example.com", PW)
     r = client.get("/mail/inbox/r1")
     assert b"alert(1)" not in r.data and b"sandbox=" in r.data
-    assert "img-src 'self' data:;" in r.headers["Content-Security-Policy"]
-    assert "https:" in client.get("/mail/inbox/r1?images=1").headers["Content-Security-Policy"]
+    assert "https:" in r.headers["Content-Security-Policy"]
+    assert b"hidden to protect" not in r.data and b"Display images" not in r.data
+
+
+def test_html_email_keeps_its_layout(client, monkeypatch):
+    patch_resend(monkeypatch)
+    html = (
+        '<html><head><style>.hero{color:#f00}</style></head><body bgcolor="#eeeeee">'
+        '<center><table class="hero" width="600" bgcolor="#fff"><tr><td style="padding:8px">'
+        '<font color="red">Sale</font> <a href="https://shop.example/x">Go</a> <a href="javascript:alert(2)">bad</a>'
+        '<img src="http://cdn.example/a.png" width="10" onerror="alert(3)"></td></tr></table></center></body></html>'
+    )
+    monkeypatch.setattr(
+        resend.Emails.Receiving, "get", classmethod(lambda c, i, p=None: {**RECEIVED[0], "html": html, "text": "x"})
+    )
+    make_user(client)
+    login(client, "alice@example.com", PW)
+    page = client.get("/mail/inbox/r1").get_data(as_text=True)
+    assert ".hero{color:#f00}" in page  # <style> survives
+    assert "background-color:#eeeeee" in page  # <body bgcolor> carried to the frame body
+    assert "&lt;center&gt;" in page and "padding:8px" in page
+    assert "javascript:" not in page and "onerror" not in page and "alert(" not in page
+    assert "https://cdn.example/a.png" in page  # http images are upgraded
+    assert "Content-Security-Policy" in page  # the frame carries its own CSP
+
+
+def test_inline_cid_images_are_resolved(client, monkeypatch):
+    patch_resend(monkeypatch)
+    raw = {
+        **RECEIVED[0],
+        "html": '<p>Logo <img src="cid:logo123"></p>',
+        "attachments": [
+            {"id": "att1", "filename": "logo.png", "content_id": "logo123", "size": 2048},
+            {"id": "att2", "filename": "report.pdf", "size": 4096},
+        ],
+    }
+    monkeypatch.setattr(resend.Emails.Receiving, "get", classmethod(lambda c, i, p=None: raw))
+    make_user(client)
+    login(client, "alice@example.com", PW)
+    page = client.get("/mail/inbox/r1").get_data(as_text=True)
+    assert "cid:" not in page and "/attachments/att1" in page
+    assert "report.pdf" in page and "logo.png" not in page  # the inline picture is not listed as a file
+
+
+def test_plain_text_mail_links_are_clickable_and_escaped(client, monkeypatch):
+    patch_resend(monkeypatch)
+    raw = {**RECEIVED[0], "html": "", "text": "See https://example.org/a?b=1, <b>not bold</b>\n> quoted"}
+    monkeypatch.setattr(resend.Emails.Receiving, "get", classmethod(lambda c, i, p=None: raw))
+    make_user(client)
+    login(client, "alice@example.com", PW)
+    page = client.get("/mail/inbox/r1").get_data(as_text=True)
+    assert 'href="https://example.org/a?b=1"' in page
+    assert "&lt;b&gt;not bold" in page and "<b>not bold" not in page
+    assert 'class="q"' in page
 
 
 def test_mail_errors_stay_off_the_page_for_regular_users_but_are_explained(client, monkeypatch, app):
@@ -196,3 +248,50 @@ def test_no_connection_banner_on_mail_pages_for_admin(admin, app):
     app.extensions["settings"].update({}, reset={"resend_api_key"})
     page = admin.get("/mail/inbox").data
     assert b"RESEND_API_KEY" not in page
+
+
+def test_any_user_can_set_a_signature_and_it_is_used(client):
+    make_user(client)
+    login(client, "alice@example.com", PW)
+    r = client.post("/account", data={"action": "signature", "signature": "Alice\nSupport team"})
+    assert r.status_code == 302
+    page = client.get("/compose").get_data(as_text=True)
+    assert "-- \nAlice\nSupport team" in page
+    assert "Alice\nSupport team" in client.get("/account").get_data(as_text=True)
+
+
+def test_personal_signature_beats_default_and_can_be_cleared(client, app):
+    app.extensions["settings"].update({"signature": "Site default"})
+    make_user(client)
+    login(client, "alice@example.com", PW)
+    assert "Site default" in client.get("/compose").get_data(as_text=True)
+    client.post("/account", data={"action": "signature", "signature": "Mine"})
+    page = client.get("/compose").get_data(as_text=True)
+    assert "Mine" in page and "Site default" not in page
+    client.post("/account", data={"action": "signature", "signature": ""})
+    assert "Site default" in client.get("/compose").get_data(as_text=True)
+
+
+def test_signature_length_is_limited(client):
+    make_user(client)
+    login(client, "alice@example.com", PW)
+    r = client.post("/account", data={"action": "signature", "signature": "x" * 1001})
+    assert r.status_code == 200 and b"at most 1000" in r.data
+
+
+def test_signature_survives_password_and_role_changes(app):
+    users = app.extensions["users"]
+    users.create("carol@example.com", PW)
+    users.set_signature("carol@example.com", "Carol")
+    users.set_password("carol@example.com", "another-pass-9")
+    users.set_role("carol@example.com", "admin")
+    assert users.get("carol@example.com").signature == "Carol"
+
+
+def test_reply_puts_signature_above_the_quote(client, monkeypatch):
+    patch_resend(monkeypatch)
+    make_user(client)
+    login(client, "alice@example.com", PW)
+    client.post("/account", data={"action": "signature", "signature": "Alice"})
+    page = client.get("/compose?ref=r1&folder=inbox&mode=reply").get_data(as_text=True)
+    assert page.index("-- \nAlice") < page.index("wrote:")
