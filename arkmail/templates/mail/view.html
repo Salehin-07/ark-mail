@@ -26,7 +26,7 @@
     <time class="when" data-ts="{{ msg.created_at|utc_iso }}" data-long="1" datetime="{{ msg.created_at|utc_iso }}">{{ msg.created_at[:16] }}</time>
   </header>
   {% if doc %}
-  <iframe class="mail-body" title="Message body" sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer" srcdoc="{{ doc }}"></iframe>
+  <iframe class="mail-body{% if simple %} simple{% endif %}" title="Message body" sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer" srcdoc="{{ doc }}"></iframe>
   {% else %}
   <div class="mail-text">{{ (msg.text or '(no content)')|linkify }}</div>
   {% endif %}

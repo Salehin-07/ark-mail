@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.2
+
+Fixes to the message view found on a real phone.
+
+- **HTML email is never cut off.** The frame is re-measured whenever an image, font or layout finishes loading (it was measured once, before images arrived, so tall emails were clipped after the first few lines).
+- **Plain mail looks native.** Short hand-typed mail (no tables, images or colours) is shown directly in the app's colours and font at a comfortable size, not inside a white box; designed newsletters still get their own white canvas.
+
 ## 1.0.1
 
 Reading mail and signatures.

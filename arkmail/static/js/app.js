@@ -46,34 +46,50 @@
   if (article) { const s = readSet(); s.add(article.dataset.id); saveSet(s); }
 
   // Fit the sandboxed message iframe: grow to the content's height and shrink wide (desktop-width) emails to the screen.
+  // Re-measured whenever anything loads or resizes, because images and fonts change the height after first paint.
   const frame = $("iframe.mail-body");
   if (frame) {
+    const frameDoc = () => { try { return frame.contentDocument; } catch { return null; } };
     const fit = () => {
-      let doc; try { doc = frame.contentDocument; } catch { return; }
+      const doc = frameDoc();
       const wrap = doc && doc.getElementById("ark-wrap");
       if (!wrap) return;
       doc.documentElement.style.overflow = "hidden";
       wrap.style.transform = ""; wrap.style.width = "";
-      const avail = frame.clientWidth - 2, natural = Math.max(doc.documentElement.scrollWidth, wrap.scrollWidth);
+      frame.style.height = "1px"; // so scrollHeight reports the content, not the old frame
+      const avail = frame.clientWidth;
+      const natural = Math.max(doc.documentElement.scrollWidth, wrap.scrollWidth);
+      let h;
       if (natural > avail + 1 && avail > 0) {
         const r = avail / natural;
         wrap.style.width = natural + "px"; wrap.style.transformOrigin = "0 0"; wrap.style.transform = `scale(${r})`;
-        frame.style.height = Math.ceil(wrap.offsetHeight * r) + 4 + "px";
+        h = wrap.getBoundingClientRect().height;
       } else {
-        frame.style.height = Math.ceil(wrap.offsetHeight) + 4 + "px";
+        h = doc.documentElement.scrollHeight;
       }
+      frame.style.height = Math.max(24, Math.ceil(h)) + 4 + "px";
     };
+    let raf = 0;
+    const later = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(fit); };
     const start = () => {
+      const doc = frameDoc();
+      if (!doc || !doc.getElementById("ark-wrap")) return;
+      if (frame.classList.contains("simple")) { // plain mail: use the app's own colours
+        const cs = getComputedStyle(document.body), accent = getComputedStyle(document.documentElement).getPropertyValue("--accent").trim();
+        doc.documentElement.style.color = cs.color; doc.body.style.fontFamily = cs.fontFamily;
+        if (accent) $$("a", doc).forEach((a) => { a.style.color = accent; });
+      }
       fit();
-      let doc; try { doc = frame.contentDocument; } catch { return; }
-      $$("img", doc).forEach((i) => { if (!i.complete) { i.addEventListener("load", fit); i.addEventListener("error", fit); } });
-      if (doc.fonts && doc.fonts.ready) doc.fonts.ready.then(fit);
-      setTimeout(fit, 400);
+      doc.addEventListener("load", later, true); doc.addEventListener("error", later, true); // every image, as it arrives
+      const win = frame.contentWindow;
+      if (win && win.ResizeObserver) new win.ResizeObserver(later).observe(doc.getElementById("ark-wrap"));
+      if (doc.fonts && doc.fonts.ready) doc.fonts.ready.then(later);
+      [150, 600, 1500, 4000].forEach((t) => setTimeout(fit, t));
     };
     frame.addEventListener("load", start);
-    if (frame.contentDocument && frame.contentDocument.readyState === "complete") start();
+    if (frameDoc() && frameDoc().readyState === "complete") start();
     let w = frame.clientWidth;
-    window.addEventListener("resize", () => { if (frame.clientWidth !== w) { w = frame.clientWidth; fit(); } });
+    window.addEventListener("resize", () => { if (frame.clientWidth !== w) { w = frame.clientWidth; later(); } });
   }
 
   // Compose

@@ -295,3 +295,16 @@ def test_reply_puts_signature_above_the_quote(client, monkeypatch):
     client.post("/account", data={"action": "signature", "signature": "Alice"})
     page = client.get("/compose?ref=r1&folder=inbox&mode=reply").get_data(as_text=True)
     assert page.index("-- \nAlice") < page.index("wrote:")
+
+
+def test_simple_mail_blends_in_and_designed_mail_does_not(client, monkeypatch):
+    patch_resend(monkeypatch)
+    make_user(client)
+    login(client, "alice@example.com", PW)
+    simple = {**RECEIVED[0], "html": '<div dir="ltr">Helloo,<br><br>I am testing it.</div>', "text": "x"}
+    monkeypatch.setattr(resend.Emails.Receiving, "get", classmethod(lambda c, i, p=None: simple))
+    assert 'class="mail-body simple"' in client.get("/mail/inbox/r1").get_data(as_text=True)
+    designed = {**RECEIVED[0], "html": '<table><tr><td><img src="https://x.example/a.png"></td></tr></table>', "text": "x"}
+    monkeypatch.setattr(resend.Emails.Receiving, "get", classmethod(lambda c, i, p=None: designed))
+    page = client.get("/mail/inbox/r1").get_data(as_text=True)
+    assert 'class="mail-body"' in page and "mail-body simple" not in page

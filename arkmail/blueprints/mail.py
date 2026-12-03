@@ -21,7 +21,10 @@ _FRAME_CSS = (
     "background:#fff;overflow-wrap:anywhere;word-break:normal}"
     "#ark-wrap{display:block;width:100%;box-sizing:border-box}"
     "img{max-width:100%;height:auto;border:0}table{max-width:100%}pre{white-space:pre-wrap}"
-    "a{color:#1a73e8}blockquote{margin:8px 0 8px 4px;padding-left:12px;border-left:3px solid #dadce0;color:#5f6368}"
+    "a{color:#1a73e8}blockquote{margin:8px 0 8px 4px;padding-left:12px;border-left:3px solid #8884}"
+    "html,body{height:auto!important;min-height:0!important}"
+    "body.simple{background:transparent;color:inherit;font-size:16px;line-height:1.6}"
+    "@media (prefers-color-scheme:dark){html{color:#e8eaed}a{color:#8ab4f8}}"
 )
 _FRAME_META = (
     '<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><base target="_blank">'
@@ -33,12 +36,21 @@ _CID = re.compile(r"""(src\s*=\s*["']?)cid:([^"'\s>]+)""", re.I)
 _HTTP_IMG = re.compile(r"""(<(?:img|td|th|table)\b[^>]*?\b(?:src|background)=")http://""", re.I)
 
 
-def build_frame(body_html: str, raw_html: str) -> str:
+_DESIGNED = re.compile(r"<(?:table|style|img|center|font|td|th|hr)\b|bgcolor|background", re.I)
+
+
+def is_simple(raw_html: str) -> bool:
+    """Plain, hand-typed mail (what Gmail/Outlook send for a short note): no tables, images or colours, so it
+    can blend into the app's own theme instead of sitting in a white box."""
+    return not _DESIGNED.search(raw_html or "")
+
+
+def build_frame(body_html: str, raw_html: str, simple: bool = False) -> str:
     """The full document shown inside the sandboxed iframe."""
     style = _html.escape(body_attrs(raw_html), quote=True)
     return (
         f"<!doctype html><html><head>{_FRAME_META}<style>{_FRAME_CSS}</style></head>"
-        f'<body style="{style}"><div id="ark-wrap">{body_html}</div></body></html>'
+        f'<body class="{"simple" if simple else ""}" style="{style}"><div id="ark-wrap">{body_html}</div></body></html>'
     )
 
 
@@ -153,12 +165,13 @@ def view(name: str, email_id: str):
     except MailError as exc:
         flash(str(exc), "error")
         return redirect(url_for("mail.folder", name=name))
-    doc, used = "", set()
+    doc, used, simple = "", set(), False
     if msg.html.strip():
         raw, used = _inline_images(msg.html, msg)
         body_html = _HTTP_IMG.sub(r"\1https://", sanitize_html(raw)).strip()
         if body_html:
-            doc = build_frame(body_html, msg.html)
+            simple = is_simple(msg.html)
+            doc = build_frame(body_html, msg.html, simple)
     files = [a for a in msg.attachments if a.get("id") not in used]
     return render_template(
         "mail/view.html",
@@ -166,6 +179,7 @@ def view(name: str, email_id: str):
         title=FOLDERS[name],
         msg=msg,
         doc=doc,
+        simple=simple,
         files=files,
     )
 

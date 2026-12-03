@@ -92,6 +92,7 @@ summary.avatar { cursor: pointer; } summary::-webkit-details-marker { display: n
 .recipients summary { cursor: pointer; list-style: none; } .recipients dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; margin: 6px 0; color: var(--muted); }
 .recipients dd { margin: 0; overflow-wrap: anywhere; }
 .mail-body { width: 100%; min-height: 80px; height: 200px; border: 1px solid var(--line); background: #fff; border-radius: 8px; display: block; box-sizing: border-box; overflow: hidden; }
+.mail-body.simple { background: transparent; border: 0; border-radius: 0; }
 .mail-text { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; font-size: 15px; line-height: 1.6; margin: 0; padding: 4px 0; }
 .mail-text a { word-break: break-all; }
 .mail-text .q { color: var(--muted); display: inline-block; border-left: 3px solid var(--line); padding-left: 10px; margin-left: 2px; }
