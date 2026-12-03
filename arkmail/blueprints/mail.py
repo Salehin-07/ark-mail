@@ -16,7 +16,7 @@ from arkmail.security import body_attrs, login_required, sanitize_html
 bp = Blueprint("mail", __name__)
 FOLDERS = {"inbox": "Inbox", "sent": "Sent"}
 _FRAME_CSS = (
-    "html{color-scheme:light;-webkit-text-size-adjust:100%}"
+    "html{-webkit-text-size-adjust:100%;overflow:hidden}"
     "body{margin:0;padding:0;font:14px/1.5 -apple-system,'Segoe UI',Roboto,Arial,Helvetica,sans-serif;color:#202124;"
     "background:#fff;overflow-wrap:anywhere;word-break:normal}"
     "#ark-wrap{display:block;width:100%;box-sizing:border-box}"
@@ -24,8 +24,11 @@ _FRAME_CSS = (
     "a{color:#1a73e8}blockquote{margin:8px 0 8px 4px;padding-left:12px;border-left:3px solid #8884}"
     "html,body{height:auto!important;min-height:0!important}"
     "body.simple{background:transparent;color:inherit;font-size:16px;line-height:1.6}"
-    "@media (prefers-color-scheme:dark){html{color:#e8eaed}a{color:#8ab4f8}}"
 )
+# A frame that says "light" gets an opaque white canvas in a dark browser. Plain mail says "light dark" instead,
+# so it stays transparent and takes the app's colours; designed mail keeps its own light canvas.
+_SIMPLE_CSS = "html{color-scheme:light dark}@media (prefers-color-scheme:dark){html{color:#e8eaed}a{color:#8ab4f8}}"
+_DESIGNED_CSS = "html{color-scheme:light}"
 _FRAME_META = (
     '<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><base target="_blank">'
     "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; img-src https: data: 'self'; "
@@ -49,7 +52,7 @@ def build_frame(body_html: str, raw_html: str, simple: bool = False) -> str:
     """The full document shown inside the sandboxed iframe."""
     style = _html.escape(body_attrs(raw_html), quote=True)
     return (
-        f"<!doctype html><html><head>{_FRAME_META}<style>{_FRAME_CSS}</style></head>"
+        f"<!doctype html><html><head>{_FRAME_META}<style>{_FRAME_CSS}{_SIMPLE_CSS if simple else _DESIGNED_CSS}</style></head>"
         f'<body class="{"simple" if simple else ""}" style="{style}"><div id="ark-wrap">{body_html}</div></body></html>'
     )
 

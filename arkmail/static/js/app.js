@@ -73,7 +73,6 @@
     const later = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(fit); };
     const start = () => {
       const doc = frameDoc();
-      if (!doc || !doc.getElementById("ark-wrap")) return;
       if (frame.classList.contains("simple")) { // plain mail: use the app's own colours
         const cs = getComputedStyle(document.body), accent = getComputedStyle(document.documentElement).getPropertyValue("--accent").trim();
         doc.documentElement.style.color = cs.color; doc.body.style.fontFamily = cs.fontFamily;
@@ -86,8 +85,19 @@
       if (doc.fonts && doc.fonts.ready) doc.fonts.ready.then(later);
       [150, 600, 1500, 4000].forEach((t) => setTimeout(fit, t));
     };
-    frame.addEventListener("load", start);
-    if (frameDoc() && frameDoc().readyState === "complete") start();
+    // Start as soon as the message document is parsed. Waiting for the frame's own "load" event is wrong: it
+    // waits for every image, so one slow tracking pixel would leave the frame at its small default size.
+    let started = false;
+    const tryStart = () => {
+      const doc = frameDoc();
+      if (started || !doc || doc.readyState === "loading" || !doc.getElementById("ark-wrap")) return started;
+      started = true; start(); return true;
+    };
+    if (!tryStart()) {
+      const timer = setInterval(() => { if (tryStart()) clearInterval(timer); }, 30);
+      setTimeout(() => clearInterval(timer), 20000);
+    }
+    frame.addEventListener("load", () => { if (tryStart()) later(); });
     let w = frame.clientWidth;
     window.addEventListener("resize", () => { if (frame.clientWidth !== w) { w = frame.clientWidth; later(); } });
   }

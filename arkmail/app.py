@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+import hashlib
 import logging
 import secrets
 import time
 from collections.abc import Mapping
 from datetime import datetime, timedelta
+from pathlib import Path
 
 from flask import Flask, g, jsonify, render_template_string
 from werkzeug.middleware.proxy_fix import ProxyFix
@@ -21,6 +23,20 @@ from arkmail.storage import Storage, StorageError
 from arkmail.storage.build import build_storage
 from arkmail.users import UserStore
 from arkmail.version import __version__
+
+
+def _asset_version() -> str:
+    """Cache-buster for static files: the release plus a hash of the files, so a fix always reaches the browser
+    (and the service worker) even when the release number has not changed."""
+    digest = hashlib.sha256()
+    static = Path(__file__).parent / "static"
+    for name in ("css/app.css", "js/app.js"):
+        try:
+            digest.update((static / name).read_bytes())
+        except OSError:
+            pass
+    return f"{__version__}-{digest.hexdigest()[:8]}"
+
 
 log = logging.getLogger(__name__)
 STARTED = time.time()
@@ -66,6 +82,9 @@ def _secret_key(env: Mapping[str, str], state: StateStore) -> str:
     except Exception as exc:  # a read-only store must not stop the app; sessions just won't survive a restart
         log.warning("Could not save the generated secret key: %s", exc)
     return key
+
+
+ASSET_V = _asset_version()
 
 
 def create_app(
@@ -157,7 +176,7 @@ def create_app(
             "app_name": settings.app_name,
             "mail_domain": settings.mail_domain,
             "theme_color": settings.theme_color,
-            "asset_v": __version__,
+            "asset_v": ASSET_V,
             "user": user,
             "default_pw": bool(user and user.root and user.default_password),
         }

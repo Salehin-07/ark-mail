@@ -303,8 +303,9 @@ def test_simple_mail_blends_in_and_designed_mail_does_not(client, monkeypatch):
     login(client, "alice@example.com", PW)
     simple = {**RECEIVED[0], "html": '<div dir="ltr">Helloo,<br><br>I am testing it.</div>', "text": "x"}
     monkeypatch.setattr(resend.Emails.Receiving, "get", classmethod(lambda c, i, p=None: simple))
-    assert 'class="mail-body simple"' in client.get("/mail/inbox/r1").get_data(as_text=True)
+    page = client.get("/mail/inbox/r1").get_data(as_text=True)
+    assert 'class="mail-body simple"' in page and "color-scheme:light dark" in page  # transparent canvas in dark mode
     designed = {**RECEIVED[0], "html": '<table><tr><td><img src="https://x.example/a.png"></td></tr></table>', "text": "x"}
     monkeypatch.setattr(resend.Emails.Receiving, "get", classmethod(lambda c, i, p=None: designed))
     page = client.get("/mail/inbox/r1").get_data(as_text=True)
-    assert 'class="mail-body"' in page and "mail-body simple" not in page
+    assert 'class="mail-body"' in page and "mail-body simple" not in page and "color-scheme:light}" in page
