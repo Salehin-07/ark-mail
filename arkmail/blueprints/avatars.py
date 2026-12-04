@@ -21,13 +21,14 @@ def avatar(address: str):
     user = ext["users"].get(address)
     if user is not None and user.avatar:
         body, kind = user.avatar_bytes, user.avatar_type
-    elif ext["settings"].avatars_gravatar:
-        found = ext["gravatar"].lookup(address)
+    else:
+        s = ext["settings"]
+        if not (s.avatars_gravatar or s.avatars_logos):
+            abort(404)
+        found = ext["pictures"].lookup(address, gravatar=s.avatars_gravatar, logos=s.avatars_logos, own_domain=s.mail_domain)
         if found is None:
             abort(404)
         kind, body = found
-    else:
-        abort(404)
     resp = Response(body, mimetype=kind)
     # Signed-in pages are no-store; a picture can be reused for an hour (its URL changes when it does).
     resp.headers["Cache-Control"] = "private, max-age=3600"

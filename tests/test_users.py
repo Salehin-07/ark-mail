@@ -132,23 +132,39 @@ def test_profile_picture_upload_validation_and_serving(admin, app):
     assert not users.get("admin@example.com").avatar
 
 
-def test_avatar_endpoint_uses_gravatar_for_outsiders_and_respects_the_switch(admin, app):
-    from arkmail.avatars import GravatarCache
+LOGO = PNG + b"0" * 200  # big enough not to look like a blank placeholder
+
+
+def test_avatar_endpoint_falls_back_gravatar_then_company_logo(admin, app):
+    from arkmail.avatars import AvatarCache, logo_domains
 
     calls = []
 
-    class Fake(GravatarCache):
-        def _fetch(self, key):
-            calls.append(key)
-            return ("image/png", PNG), 60
+    class Fake(AvatarCache):
+        def _get(self, url, params):
+            calls.append(url)
+            if "gravatar.com" in url:
+                return (("image/png", PNG), 60) if "friend" in url or False else (None, 60)
+            if "github.com" in url:
+                return ("image/x-icon", LOGO), 60
+            return None, 60
 
-    app.extensions["gravatar"] = Fake()
-    assert admin.get("/avatar/friend@gmail.com").data == PNG
-    assert admin.get("/avatar/friend@gmail.com").status_code == 200
-    assert len(calls) == 1  # cached
+    fake = Fake()
+    app.extensions["pictures"] = fake
+    # No Gravatar for this one, but a company logo exists.
+    r = admin.get("/avatar/noreply@github.com")
+    assert r.status_code == 200 and r.mimetype == "image/x-icon" and r.data == LOGO
+    assert admin.get("/avatar/other@github.com").status_code == 200  # domain logo is cached across addresses
+    assert sum("duckduckgo" in c for c in calls) == 1
+    # Personal providers get no logo: the initial letter is shown instead.
+    assert admin.get("/avatar/someone@gmail.com").status_code == 404
+    assert not any("gmail.com" in c and "duckduckgo" in c for c in calls)
     assert admin.get("/avatar/not-an-address").status_code == 404
-    app.extensions["settings"].update({"avatars_gravatar": "off"})
-    assert admin.get("/avatar/other@gmail.com").status_code == 404 and len(calls) == 1
+    # Switches
+    app.extensions["settings"].update({"avatars_logos": "off", "avatars_gravatar": "off"})
+    assert admin.get("/avatar/new@github.com").status_code == 404
+    assert logo_domains("a@mail.shop.co.uk") == ["mail.shop.co.uk", "shop.co.uk"]
+    assert logo_domains("a@gmail.com") == [] and logo_domains("a@example.com", own_domain="example.com") == []
 
 
 def test_html_signature_is_sanitised_and_sent_in_both_parts(admin, app):

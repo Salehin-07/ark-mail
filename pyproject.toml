@@ -1,6 +1,6 @@
 [project]
 name = "ark-mail"
-version = "1.0.2"
+version = "1.0.3"
 description = "A Gmail-style, installable web mail interface on Resend"
 readme = "README.md"
 license = { text = "MIT" }

@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.3
+
+More senders get a picture.
+
+- **Company logos.** Gravatar only covers a minority of people, so senders without one now show their company's logo, taken from the address's domain (`noreply@github.com` shows GitHub, `mail.shop.co.uk` tries `mail.shop.co.uk` then `shop.co.uk`). Personal providers such as gmail.com and outlook.com are skipped, because their logo says nothing about the person; those senders keep the coloured initial.
+- Lookups still go through this server only: Gravatar gets a one-way hash, the logo service gets the bare domain, and every answer (including "nothing found") is cached. Two dashboard switches under Mail: *Show Gravatar pictures* and *Show company logos*.
+
 ## 1.0.2
 
 Accounts, pictures and signatures.

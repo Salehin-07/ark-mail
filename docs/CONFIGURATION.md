@@ -27,7 +27,8 @@ Nothing is required. With no configuration at all the app starts, creates `admin
 | `RESEND_API_KEY` | Resend API key | empty | Create one at resend.com/api-keys. Full access is needed to list received mail. |
 | `SIGNATURE` | Default signature | empty | Default signature, used for people who have not set their own under Account. |
 | `SIGNATURE_HTML` | Default signature is HTML | off | Turn on if the default signature above is HTML (links, bold, images, tables). Scripts and forms are always removed. |
-| `AVATARS_GRAVATAR` | Show sender pictures | on | Shows a profile picture next to people who have a public Gravatar. Lookups go through this server and send only a one-way hash of the address. Accounts on your own domain always use the picture they uploaded under Account. |
+| `AVATARS_GRAVATAR` | Show Gravatar pictures | on | Shows the public Gravatar picture of a sender or recipient, if they have one. Lookups go through this server and send only a one-way hash of the address. Accounts on your own domain use the picture they uploaded under Account first. |
+| `AVATARS_LOGOS` | Show company logos | on | For senders without a picture, shows their company's logo from the address's domain (noreply@github.com shows GitHub). Personal providers such as gmail.com are skipped. Only the domain is sent to the logo service, through this server. |
 | `MAIL_CACHE_SECONDS` | Mailbox cache (seconds) | `20` | How long a mailbox listing is reused before asking Resend again. |
 | `MAIL_MAX_SCAN` | Messages scanned per folder | `300` | Resend has no per-address query, so the newest N account-wide messages are scanned. |
 | `MAX_ATTACHMENT_MB` | Attachment limit (MB per message) | `10` | Resend allows 40 MB per email including encoding overhead. |

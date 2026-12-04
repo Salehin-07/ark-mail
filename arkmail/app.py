@@ -12,7 +12,7 @@ from flask import Flask, g, jsonify, render_template_string
 from werkzeug.middleware.proxy_fix import ProxyFix
 
 from arkmail import logbuffer
-from arkmail.avatars import GravatarCache, plausible
+from arkmail.avatars import AvatarCache, plausible
 from arkmail.config import BootstrapFile, ConfigError, load_env
 from arkmail.extensions import csrf, limiter
 from arkmail.keepalive import KeepAlive
@@ -152,7 +152,7 @@ def create_app(
         keepalive=keepalive,
         env=env,
         boot_debug=debug,
-        gravatar=GravatarCache(),
+        pictures=AvatarCache(),
     )
 
     def apply_runtime() -> None:
@@ -206,7 +206,7 @@ def create_app(
         owner = users.get(address)
         if owner is not None and owner.avatar:
             return url_for("avatars.avatar", address=address, v=owner.avatar_v)
-        return url_for("avatars.avatar", address=address) if settings.avatars_gravatar else ""
+        return url_for("avatars.avatar", address=address) if (settings.avatars_gravatar or settings.avatars_logos) else ""
 
     @app.template_filter("hue")
     def hue(value: str) -> int:

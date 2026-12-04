@@ -141,11 +141,19 @@ FIELDS: tuple[Field, ...] = (
     ),
     Field(
         "avatars_gravatar",
-        "Show sender pictures",
+        "Show Gravatar pictures",
         "mail",
         "bool",
         True,
-        help="Shows a profile picture next to people who have a public Gravatar. Lookups go through this server and send only a one-way hash of the address. Accounts on your own domain always use the picture they uploaded under Account.",
+        help="Shows the public Gravatar picture of a sender or recipient, if they have one. Lookups go through this server and send only a one-way hash of the address. Accounts on your own domain use the picture they uploaded under Account first.",
+    ),
+    Field(
+        "avatars_logos",
+        "Show company logos",
+        "mail",
+        "bool",
+        True,
+        help="For senders without a picture, shows their company's logo from the address's domain (noreply@github.com shows GitHub). Personal providers such as gmail.com are skipped. Only the domain is sent to the logo service, through this server.",
     ),
     Field(
         "mail_cache_seconds",
