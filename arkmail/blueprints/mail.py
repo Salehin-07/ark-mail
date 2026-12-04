@@ -11,7 +11,7 @@ from markupsafe import Markup
 
 from arkmail.extensions import limiter, user_or_ip
 from arkmail.mail import MailError, NotFound, addr_of, split_addresses
-from arkmail.security import body_attrs, login_required, sanitize_html
+from arkmail.security import body_attrs, html_to_text, login_required, sanitize_html, sanitize_signature
 
 bp = Blueprint("mail", __name__)
 FOLDERS = {"inbox": "Inbox", "sent": "Sent"}
@@ -200,6 +200,42 @@ def attachment(email_id: str, attachment_id: str):
     return redirect(url)
 
 
+_QUOTE_START = re.compile(r"(?m)^(?:On .{1,200} wrote:|-{5,} Forwarded message -{5,})[ \t]*$")
+
+
+def _signature() -> tuple[str, str]:
+    """(plain-text signature to type into the body, sanitised HTML signature to add when sending); one is empty."""
+    if g.user.signature:
+        raw, is_html = g.user.signature, g.user.signature_html
+    else:
+        raw, is_html = (_settings().signature or ""), bool(_settings().signature_html)
+    raw = raw.strip("\n")
+    if is_html:
+        return "", sanitize_signature(raw)
+    return raw, ""
+
+
+def _with_html_signature(body: str, sig_html: str) -> tuple[str, str]:
+    """Text and HTML versions of the message with the HTML signature placed above any quoted reply/forward."""
+    m = _QUOTE_START.search(body)
+    mine, quoted = (body[: m.start()], body[m.start() :]) if m else (body, "")
+    sig_text = html_to_text(sig_html)
+    text = mine.rstrip()
+    if sig_text:
+        text += ("\n\n" if text else "") + "-- \n" + sig_text
+    if quoted:
+        text += "\n\n" + quoted.strip("\n")
+    pre = "white-space:pre-wrap;margin:0 0 16px"
+    parts = ['<div style="font-family:Arial,sans-serif;font-size:14px">']
+    if mine.strip():
+        parts.append(f'<div style="{pre}">{_html.escape(mine.rstrip())}</div>')
+    parts.append(f'<div style="margin:0 0 16px">{sig_html}</div>')
+    if quoted:
+        parts.append(f'<div style="{pre}">{_html.escape(quoted.strip(chr(10)))}</div>')
+    parts.append("</div>")
+    return text, "".join(parts)
+
+
 def _quote(msg) -> str:
     when = msg.created_at[:16].replace("T", " ")
     quoted = "\n".join("> " + line for line in (msg.text or "").splitlines())
@@ -218,7 +254,7 @@ def _blank_form() -> dict[str, str]:
 @limiter.limit(_send_day, methods=["POST"], key_func=user_or_ip)
 def compose():
     form = _blank_form()
-    sig = (g.user.signature or _settings().signature or "").strip("\n")
+    sig, sig_html = _signature()
     if request.method == "GET":
         ref, mode = request.args.get("ref"), request.args.get("mode", "reply")
         if ref:
@@ -250,8 +286,9 @@ def compose():
                 form["body"] = block + form["body"]
             else:
                 form["body"] = (form["body"] + block) if form["body"] else block
-        return render_template("mail/compose.html", form=form)
+        return render_template("mail/compose.html", form=form, sig_html=sig_html, use_sig=True)
 
+    use_sig = bool(sig_html) and request.form.get("sig") == "1"
     for key in form:
         value = request.form.get(key, "")
         form[key] = value if key == "body" else value.strip()
@@ -280,7 +317,8 @@ def compose():
     if problems:
         for p in problems:
             flash(p, "error")
-        return render_template("mail/compose.html", form=form), 400
+        return render_template("mail/compose.html", form=form, sig_html=sig_html, use_sig=use_sig), 400
+    text_body, html_body = _with_html_signature(form["body"], sig_html) if use_sig else (form["body"], "")
     try:
         _svc().send(
             sender=formataddr((g.user.name, g.user.email)),
@@ -288,12 +326,13 @@ def compose():
             cc=cc,
             bcc=bcc,
             subject=form["subject"],
-            body=form["body"],
+            body=text_body,
+            html_body=html_body,
             attachments=files,
             in_reply_to=form["in_reply_to"],
             idempotency_key=hashlib.sha256(f"{g.user.email}:{form['token']}".encode()).hexdigest(),
         )
     except MailError as exc:
         flash(str(exc), "error")
-        return render_template("mail/compose.html", form=form), 502
+        return render_template("mail/compose.html", form=form, sig_html=sig_html, use_sig=use_sig), 502
     return redirect(url_for("mail.folder", name="sent"))

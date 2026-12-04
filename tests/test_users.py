@@ -67,8 +67,6 @@ def test_roles_root_protection_and_delete(admin, app):
     assert users.get("bob@example.com").is_admin
     with pytest.raises(UserError):
         users.set_role("admin@example.com", "user")
-    with pytest.raises(UserError):
-        users.delete("admin@example.com")
     admin.post("/admin/users/bob@example.com/delete")
     assert users.get("bob@example.com") is None
 
@@ -87,3 +85,86 @@ def test_old_v1_user_file_is_adopted(env, storage):
     ).encode()
     app = create_app(env, storage, start_background=False)
     assert app.extensions["users"].root().email == "root@example.com"
+
+
+def test_root_admin_can_be_deleted_when_another_admin_exists(admin, app):
+    users = app.extensions["users"]
+    users.create("bob@example.com", "bob-password-1", "admin")
+    r = admin.post("/admin/users/admin@example.com/delete")  # deleting yourself signs you out
+    assert r.status_code == 302 and "/login" in r.headers["Location"]
+    assert users.get("admin@example.com") is None
+    assert users.root().email == "bob@example.com"
+    assert users.admin_count() == 1
+
+
+def test_last_admin_cannot_be_deleted_and_is_not_recreated(env, storage, app):
+    users = app.extensions["users"]
+    with pytest.raises(UserError, match="only admin"):
+        users.delete("admin@example.com")
+    users.create("bob@example.com", "bob-password-1", "admin")
+    users.delete("admin@example.com")
+    again = create_app(env, storage, start_background=False)  # restart must not bring admin@ back
+    assert again.extensions["users"].get("admin@example.com") is None
+    assert again.extensions["users"].root().email == "bob@example.com"
+
+
+PNG = (
+    b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x06\x00\x00\x00\x1f\x15\xc4\x89"
+    b"\x00\x00\x00\rIDATx\x9cc\xf8\xff\xff?\x00\x05\xfe\x02\xfe\xa7\x9aV\x00\x00\x00\x00IEND\xaeB`\x82"
+)
+
+
+def test_profile_picture_upload_validation_and_serving(admin, app):
+    import base64
+
+    users = app.extensions["users"]
+    with pytest.raises(UserError):
+        users.set_avatar("admin@example.com", "data:image/png;base64," + base64.b64encode(b"not a png").decode())
+    with pytest.raises(UserError, match="too large"):
+        users.set_avatar("admin@example.com", raw=PNG + b"0" * 50_000, content_type="image/png")
+    admin.post("/account", data={"action": "avatar", "avatar_data": "data:image/png;base64," + base64.b64encode(PNG).decode()})
+    assert users.get("admin@example.com").avatar_bytes == PNG
+    r = admin.get("/avatar/admin@example.com")
+    assert r.status_code == 200 and r.data == PNG and r.mimetype == "image/png"
+    assert "max-age" in r.headers["Cache-Control"]
+    assert 'class="photo"' in admin.get("/account").get_data(as_text=True)
+    admin.post("/account", data={"action": "avatar_remove"})
+    assert not users.get("admin@example.com").avatar
+
+
+def test_avatar_endpoint_uses_gravatar_for_outsiders_and_respects_the_switch(admin, app):
+    from arkmail.avatars import GravatarCache
+
+    calls = []
+
+    class Fake(GravatarCache):
+        def _fetch(self, key):
+            calls.append(key)
+            return ("image/png", PNG), 60
+
+    app.extensions["gravatar"] = Fake()
+    assert admin.get("/avatar/friend@gmail.com").data == PNG
+    assert admin.get("/avatar/friend@gmail.com").status_code == 200
+    assert len(calls) == 1  # cached
+    assert admin.get("/avatar/not-an-address").status_code == 404
+    app.extensions["settings"].update({"avatars_gravatar": "off"})
+    assert admin.get("/avatar/other@gmail.com").status_code == 404 and len(calls) == 1
+
+
+def test_html_signature_is_sanitised_and_sent_in_both_parts(admin, app):
+    from arkmail.blueprints.mail import _with_html_signature
+    from arkmail.security import html_to_text, sanitize_signature
+
+    clean = sanitize_signature(
+        '<b>Ann</b><script>x()</script><style>*{display:none}</style><a href="https://a.io" onclick="x()">site</a>'
+    )
+    assert "<script" not in clean and "<style" not in clean and "onclick" not in clean and "<b>Ann</b>" in clean
+    assert html_to_text(clean) == "Ann" + "site (https://a.io)"
+    text, html_out = _with_html_signature("Hi\n\nOn 2026-01-01 10:00 UTC, bob wrote:\n> yo", clean)
+    assert text.index("-- \nAnn") < text.index("On 2026-01-01")
+    assert html_out.index("<b>Ann</b>") < html_out.index("On 2026-01-01")
+    app.extensions["users"].set_signature("admin@example.com", "<b>Ann</b>", True)
+    assert app.extensions["users"].get("admin@example.com").signature_html
+    page = admin.get("/compose").get_data(as_text=True)
+    assert "Add my signature" in page and "<b>Ann</b>" in page
+    assert "<b>Ann</b>" not in page.split("<textarea", 1)[1].split("</textarea>")[0]

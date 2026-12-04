@@ -17,6 +17,43 @@
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") { setNav(false); closeMenus(); } });
   document.addEventListener("click", (e) => closeMenus(e.target.closest("details.account-menu")));
 
+  // Profile pictures sit on top of the initial letter. No picture means a 404: drop the image and the letter shows.
+  const dropBroken = (img) => { if (img.classList.contains("photo") && img.complete && !img.naturalWidth) img.remove(); };
+  document.addEventListener("error", (e) => { if (e.target.tagName === "IMG" && e.target.classList.contains("photo")) e.target.remove(); }, true);
+  $$("img.photo").forEach(dropBroken);
+
+  // Picking a profile picture: crop to a square and shrink it here, so only a few KB are uploaded and stored.
+  const pick = $("#avatar-file"), pickData = $("#avatar-data"), preview = $("#avatar-preview"), note = $("#avatar-note");
+  if (pick && pickData) pick.addEventListener("change", () => {
+    const file = pick.files[0];
+    if (!file) return;
+    const url = URL.createObjectURL(file), img = new Image();
+    img.onerror = () => { URL.revokeObjectURL(url); pickData.value = ""; if (note) note.textContent = "That file could not be read as a picture."; };
+    img.onload = () => {
+      const side = Math.min(img.naturalWidth, img.naturalHeight), sx = (img.naturalWidth - side) / 2, sy = (img.naturalHeight - side) / 2;
+      let out = "";
+      for (const size of [256, 192, 128]) {
+        const c = document.createElement("canvas"); c.width = c.height = size;
+        const ctx = c.getContext("2d");
+        ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, size, size);
+        ctx.drawImage(img, sx, sy, side, side, 0, 0, size, size);
+        for (const type of ["image/webp", "image/jpeg"]) {
+          for (let q = 0.85; q > 0.3 && !out; q -= 0.15) {
+            const d = c.toDataURL(type, q);
+            if (d.startsWith("data:" + type) && d.length * 0.75 < 38000) out = d;
+          }
+        }
+        if (out) break;
+      }
+      URL.revokeObjectURL(url);
+      pickData.value = out; pick.value = ""; // the shrunk copy is sent, not the original file
+      if (!out) { if (note) note.textContent = "That picture is too detailed to shrink enough. Try another."; return; }
+      if (preview) { let im = $("img", preview); if (!im) { im = document.createElement("img"); im.className = "photo"; im.alt = ""; preview.appendChild(im); } im.src = out; }
+      if (note) note.textContent = "Looks good. Press Save picture.";
+    };
+    img.src = url;
+  });
+
   // Localise timestamps
   const now = new Date();
   $$("time[data-ts]").forEach((el) => {

@@ -231,6 +231,7 @@ class MailService:
         attachments: list[tuple[str, bytes]] | None = None,
         in_reply_to: str = "",
         idempotency_key: str = "",
+        html_body: str = "",
     ) -> str:
         self._require()
         params: dict[str, Any] = {
@@ -238,9 +239,8 @@ class MailService:
             "to": to,
             "subject": subject or "(no subject)",
             "text": body,
-            "html": '<div style="white-space:pre-wrap;font-family:Arial,sans-serif;font-size:14px">'
-            + html.escape(body)
-            + "</div>",
+            "html": html_body
+            or ('<div style="white-space:pre-wrap;font-family:Arial,sans-serif;font-size:14px">' + html.escape(body) + "</div>"),
         }
         if cc:
             params["cc"] = cc

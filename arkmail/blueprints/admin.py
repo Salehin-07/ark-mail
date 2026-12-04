@@ -160,7 +160,11 @@ def overview():
 @admin_required
 def users():
     return _render(
-        "admin/users.html", title="Accounts", users=_ext("users").all(), min_length=max(8, _ext("settings").min_password_length)
+        "admin/users.html",
+        title="Accounts",
+        users=_ext("users").all(),
+        admin_count=_ext("users").admin_count(),
+        min_length=max(8, _ext("settings").min_password_length),
     )
 
 
@@ -214,13 +218,14 @@ def change_role(email: str):
 @bp.post("/users/<path:email>/delete")
 @admin_required
 def delete_user(email: str):
-    if email.lower() == g.user.email:
-        flash("You cannot delete your own account.", "error")
-        return redirect(url_for("admin.users"))
     try:
         _ext("users").delete(email)
     except (UserError, StorageError) as exc:
         flash(str(exc), "error")
+        return redirect(url_for("admin.users"))
+    if email.strip().lower() == g.user.email:  # deleted yourself: the session is gone
+        session.clear()
+        return redirect(url_for("auth.login"))
     return redirect(url_for("admin.users"))
 
 

@@ -1,4 +1,5 @@
 {% from "_icons.html" import icon, logo %}
+{% from "_avatar.html" import photo %}
 <!doctype html>
 <html lang="en">
 <head>
@@ -23,16 +24,16 @@
 {% if user %}
 <header class="topbar">
   <button class="icon-btn" id="menu-toggle" type="button" aria-label="Main menu" aria-controls="sidebar" aria-expanded="false">{{ icon('menu') }}</button>
-  <a class="brand" href="{{ url_for('mail.index') }}">{{ logo(30) }}<span>{{ app_name }}</span></a>
+  <a class="brand" href="{{ url_for('mail.index') }}"><span>{{ app_name }}</span></a>
   <form class="search" action="{{ url_for('mail.folder', name=folder if folder in ('inbox','sent') else 'inbox') }}" method="get" role="search">
     {{ icon('search', 18) }}
     <input type="search" name="q" value="{{ q or '' }}" placeholder="Search mail" aria-label="Search mail" maxlength="200">
   </form>
   <details class="account-menu">
-    <summary class="avatar" style="--h: {{ user.email|hue }}" aria-label="Account menu">{{ user.name|initial }}</summary>
+    <summary class="avatar" style="--h: {{ user.email|hue }}" aria-label="Account menu">{{ user.name|initial }}{{ photo(user.email) }}</summary>
     <div class="menu-panel">
       <div class="menu-head">
-        <div class="avatar lg" style="--h: {{ user.email|hue }}">{{ user.name|initial }}</div>
+        <div class="avatar lg" style="--h: {{ user.email|hue }}">{{ user.name|initial }}{{ photo(user.email) }}</div>
         <strong>{{ user.name }}</strong><span>{{ user.email }}</span>
       </div>
       <a href="{{ url_for('auth.account') }}">{{ icon('key', 18) }} Account</a>

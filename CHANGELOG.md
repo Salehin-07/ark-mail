@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.0.2
+
+Accounts, pictures and signatures.
+
+- **Admins can delete any account.** The root admin and your own account can be deleted too (two taps, no dialogs); the only protection left is that the last remaining admin cannot be removed. Deleting the root account hands the root role to the longest-standing admin, and the default `admin@<domain>` account is no longer re-created on restart once you have removed it.
+- **Profile pictures on mail.** Senders and recipients show their picture in the inbox, Sent list and the open message, falling back to the initial letter. People outside your server use their public Gravatar, looked up through this server (the browser never contacts Gravatar; only a one-way hash of the address is sent, and answers are cached). Switch it off under Dashboard → Mail → *Show sender pictures*.
+- **Pictures for your own mailboxes.** Everyone can upload a profile picture under Account; it is cropped to a square and shrunk in the browser, stored with the account data (so it survives Render redeploys with GitHub storage) and shown to everyone on the server, including in the account menu and the dashboard.
+- **HTML signatures.** A signature can now be HTML (links, bold, images, tables) per user or as the dashboard default. It is sanitised (no scripts, forms or `<style>`), previewed in Account and Compose, added to the HTML part of outgoing mail and as a plain-text equivalent in the text part, and placed above the quoted text in replies and forwards. Compose has an *Add my signature* switch.
+- Removed the mail icon from the top bar (the app name still opens the inbox).
+
 ## 1.0.1
 
 Reading mail and signatures.

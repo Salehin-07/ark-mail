@@ -17,6 +17,12 @@
   <div class="row" id="row-bcc" {% if not form.bcc %}hidden{% endif %}><label for="f-bcc">Bcc</label><input id="f-bcc" name="bcc" value="{{ form.bcc }}" autocomplete="off"></div>
   <div class="row"><label for="f-subject">Subject</label><input id="f-subject" name="subject" value="{{ form.subject }}" maxlength="300"></div>
   <textarea name="body" aria-label="Message body" placeholder="Write your message…" {% if not form.to %}autofocus{% endif %}>{{ form.body }}</textarea>
+  {% if sig_html %}
+  <div class="sig-box">
+    <label class="check"><input type="checkbox" name="sig" value="1" {% if use_sig %}checked{% endif %}> Add my signature</label>
+    <div class="sig-preview">{{ sig_html|safe }}</div>
+  </div>
+  {% endif %}
   <ul class="file-list" id="file-list"></ul>
   <div class="compose-foot">
     <button class="btn primary" type="submit" id="send-btn">Send</button>

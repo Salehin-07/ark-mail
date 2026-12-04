@@ -132,6 +132,22 @@ FIELDS: tuple[Field, ...] = (
         help="Default signature, used for people who have not set their own under Account.",
     ),
     Field(
+        "signature_html",
+        "Default signature is HTML",
+        "mail",
+        "bool",
+        False,
+        help="Turn on if the default signature above is HTML (links, bold, images, tables). Scripts and forms are always removed.",
+    ),
+    Field(
+        "avatars_gravatar",
+        "Show sender pictures",
+        "mail",
+        "bool",
+        True,
+        help="Shows a profile picture next to people who have a public Gravatar. Lookups go through this server and send only a one-way hash of the address. Accounts on your own domain always use the picture they uploaded under Account.",
+    ),
+    Field(
         "mail_cache_seconds",
         "Mailbox cache (seconds)",
         "mail",
@@ -305,7 +321,7 @@ def cast(f: Field, raw: Any) -> Any:
             raise ValueError(f"Enter a number between {f.min} and {f.max}")
         return number
     text = str(raw).strip() if f.kind != "textarea" else str(raw).replace("\r\n", "\n").strip()
-    limit = 2000 if f.kind == "textarea" else 400
+    limit = 6000 if f.kind == "textarea" else 400
     if len(text) > limit:
         raise ValueError(f"Keep it under {limit} characters")
     if f.kind == "choice":

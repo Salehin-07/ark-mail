@@ -1,0 +1,6 @@
+{#- The picture layer of an avatar. It sits on top of the initial letter; if the server has no picture (404) the
+    script removes it and the letter shows through. -#}
+{% macro photo(addr) -%}
+{%- set src = addr|avatar_url -%}
+{%- if src %}<img class="photo" src="{{ src }}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">{% endif -%}
+{%- endmacro %}

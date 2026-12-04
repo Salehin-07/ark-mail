@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import html as _html
 import re
 from functools import wraps
 from urllib.parse import urlparse
@@ -91,7 +92,7 @@ def apply_headers(response):
     response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
     if request.is_secure:
         response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
-    if g.get("user") is not None:
+    if g.get("user") is not None and request.endpoint != "avatars.avatar":
         response.headers["Cache-Control"] = "no-store"
     return response
 
@@ -150,3 +151,30 @@ def sanitize_html(raw: str) -> str:
         link_rel="noopener noreferrer nofollow",
         strip_comments=True,
     )
+
+
+_SIG_TAGS = _TAGS - {"style"}
+_BREAKS = re.compile(r"(?i)<br\s*/?>|</(?:p|div|tr|li|h[1-6]|table)>")
+_LINK = re.compile(r'<a href="([^"]*)"[^>]*>(.*?)</a>', re.I | re.S)
+
+
+def sanitize_signature(raw: str) -> str:
+    """An HTML signature made safe to show in the app and to send: like received mail, but no <style> block
+    (it could restyle the whole page) and no scripts, forms or event handlers."""
+    return nh3.clean(
+        raw or "",
+        tags=_SIG_TAGS,
+        attributes=_ATTRS,
+        clean_content_tags={"script", "noscript", "template", "title", "style"},
+        url_schemes={"http", "https", "mailto", "tel"},
+        link_rel="noopener noreferrer nofollow",
+        strip_comments=True,
+    ).strip()
+
+
+def html_to_text(clean_html: str) -> str:
+    """Plain-text version of already sanitised HTML, for the text part of a message."""
+    text = _LINK.sub(lambda m: m.group(2) if m.group(2).strip() == m.group(1) else f"{m.group(2)} ({m.group(1)})", clean_html)
+    text = nh3.clean(_BREAKS.sub("\n", text), tags=set())
+    text = _html.unescape(text)
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(line.rstrip() for line in text.splitlines())).strip()

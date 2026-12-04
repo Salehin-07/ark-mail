@@ -1,5 +1,6 @@
 {% extends "admin/_layout.html" %}
 {% from "_icons.html" import icon %}
+{% from "_avatar.html" import photo %}
 {% block dash %}
 <section class="card">
   <h2>Create account</h2>
@@ -18,7 +19,7 @@
   <ul class="user-list">
     {% for u in users %}
     <li>
-      <span class="avatar" style="--h: {{ u.email|hue }}">{{ u.name|initial }}</span>
+      <span class="avatar" style="--h: {{ u.email|hue }}">{{ u.name|initial }}{{ photo(u.email) }}</span>
       <div class="grow"><strong>{{ u.email }}</strong>
         <div class="muted small">{{ 'Root admin' if u.root else ('Admin' if u.is_admin else 'User') }}{% if u.created_at %} · created {{ u.created_at[:10] }}{% endif %}{% if u.default_password %} · default password{% endif %}</div></div>
       <details class="row-actions"><summary class="btn small">Manage</summary>
@@ -34,12 +35,16 @@
             <input type="hidden" name="role" value="{{ 'user' if u.is_admin else 'admin' }}">
             <button class="btn small" type="submit">{{ 'Make regular user' if u.is_admin else 'Make admin' }}</button>
           </form>
-          {% if u.email != user.email %}
+          {% endif %}
+          {% if u.is_admin and admin_count <= 1 %}
+          <p class="muted small">This is the only admin, so it cannot be deleted. Make someone else an admin first.</p>
+          {% else %}
           <form method="post" action="{{ url_for('admin.delete_user', email=u.email) }}">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-            <button class="btn small danger" type="submit" data-confirm="Tap again to delete" >{{ icon('trash', 16) }} Delete</button>
+            <button class="btn small danger" type="submit" data-confirm="Tap again to delete">{{ icon('trash', 16) }} {{ 'Delete my account' if u.email == user.email else 'Delete' }}</button>
           </form>
-          {% endif %}{% endif %}
+          {% if u.root %}<p class="muted small">This is the root account. If you delete it, the next admin becomes the root account.</p>{% endif %}
+          {% endif %}
         </div>
       </details>
     </li>

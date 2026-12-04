@@ -12,10 +12,11 @@ from flask import Flask, g, jsonify, render_template_string
 from werkzeug.middleware.proxy_fix import ProxyFix
 
 from arkmail import logbuffer
+from arkmail.avatars import GravatarCache, plausible
 from arkmail.config import BootstrapFile, ConfigError, load_env
 from arkmail.extensions import csrf, limiter
 from arkmail.keepalive import KeepAlive
-from arkmail.mail import MailService
+from arkmail.mail import MailService, addr_of
 from arkmail.security import AutoSecureSession, apply_headers, load_user
 from arkmail.settings import Settings
 from arkmail.state import StateStore
@@ -143,7 +144,15 @@ def create_app(
     mail = MailService(settings)
     keepalive = KeepAlive()
     app.extensions.update(
-        settings=settings, state=state, storage=storage, users=users, mail=mail, keepalive=keepalive, env=env, boot_debug=debug
+        settings=settings,
+        state=state,
+        storage=storage,
+        users=users,
+        mail=mail,
+        keepalive=keepalive,
+        env=env,
+        boot_debug=debug,
+        gravatar=GravatarCache(),
     )
 
     def apply_runtime() -> None:
@@ -163,10 +172,10 @@ def create_app(
     app.before_request(load_user)
     app.after_request(apply_headers)
 
-    from arkmail.blueprints import admin, auth, health, pwa
+    from arkmail.blueprints import admin, auth, avatars, health, pwa
     from arkmail.blueprints import mail as mail_bp
 
-    for bp in (health.bp, pwa.bp, auth.bp, mail_bp.bp, admin.bp):
+    for bp in (health.bp, pwa.bp, auth.bp, avatars.bp, mail_bp.bp, admin.bp):
         app.register_blueprint(bp)
 
     @app.context_processor
@@ -185,6 +194,19 @@ def create_app(
     def initial(value: str) -> str:
         value = (value or "?").strip().strip('"')
         return (value[:1] or "?").upper()
+
+    @app.template_filter("avatar_url")
+    def avatar_url(value: str) -> str:
+        """URL of the picture for an address, or "" when none can exist (the page then shows the initial)."""
+        from flask import url_for
+
+        address = addr_of(value) or (value or "").strip().lower()
+        if not plausible(address):
+            return ""
+        owner = users.get(address)
+        if owner is not None and owner.avatar:
+            return url_for("avatars.avatar", address=address, v=owner.avatar_v)
+        return url_for("avatars.avatar", address=address) if settings.avatars_gravatar else ""
 
     @app.template_filter("hue")
     def hue(value: str) -> int:

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import base64
+import binascii
 import hashlib
 import re
 import secrets
@@ -20,6 +22,14 @@ if TYPE_CHECKING:
 DEFAULT_PASSWORD = "ark"
 MAX_PASSWORD = 128
 MAX_SIGNATURE = 1000
+MAX_SIGNATURE_HTML = 5000
+MAX_AVATAR = 40_000  # bytes. Pictures live inside the one shared state document, so they are kept small.
+_AVATAR_MAGIC = {
+    "image/webp": lambda b: b[:4] == b"RIFF" and b[8:12] == b"WEBP",
+    "image/jpeg": lambda b: b[:3] == b"\xff\xd8\xff",
+    "image/png": lambda b: b[:8] == b"\x89PNG\r\n\x1a\n",
+}
+_DATA_URL = re.compile(r"^data:(image/(?:webp|jpeg|png));base64,([A-Za-z0-9+/=\s]+)$")
 LOCAL_PART = re.compile(r"^[a-z0-9](?:[a-z0-9._+-]{0,62}[a-z0-9])?$")
 _DUMMY_HASH = generate_password_hash("not-a-real-password")
 
@@ -37,6 +47,9 @@ class User:
     root: bool = False
     default_password: bool = False
     signature: str = ""
+    avatar_type: str = ""
+    avatar: str = ""  # base64 of the picture; empty means none
+    signature_html: bool = False
 
     @property
     def is_admin(self) -> bool:
@@ -45,6 +58,15 @@ class User:
     @property
     def name(self) -> str:
         return self.email.split("@", 1)[0]
+
+    @property
+    def avatar_bytes(self) -> bytes:
+        return base64.b64decode(self.avatar) if self.avatar else b""
+
+    @property
+    def avatar_v(self) -> str:
+        """Cache-buster for the picture's URL; changes whenever the picture does."""
+        return hashlib.sha256(self.avatar.encode()).hexdigest()[:8] if self.avatar else ""
 
     @property
     def fingerprint(self) -> str:
@@ -59,6 +81,11 @@ class User:
             rec["default_password"] = True
         if self.signature:
             rec["signature"] = self.signature
+            if self.signature_html:
+                rec["signature_html"] = True
+        if self.avatar:
+            rec["avatar_type"] = self.avatar_type
+            rec["avatar"] = self.avatar
         return rec
 
 
@@ -77,27 +104,32 @@ class UserStore:
     def domain(self) -> str:
         return self._settings.mail_domain
 
+    @staticmethod
+    def _make(email: str, rec: dict) -> User:
+        return User(
+            email,
+            rec.get("role", "user"),
+            rec.get("created_at", ""),
+            rec["password_hash"],
+            bool(rec.get("root")),
+            bool(rec.get("default_password")),
+            rec.get("signature", ""),
+            rec.get("avatar_type", ""),
+            rec.get("avatar", ""),
+            bool(rec.get("signature_html")),
+        )
+
     def _users(self) -> dict[str, User]:
-        return {
-            email: User(
-                email,
-                rec.get("role", "user"),
-                rec.get("created_at", ""),
-                rec["password_hash"],
-                bool(rec.get("root")),
-                bool(rec.get("default_password")),
-                rec.get("signature", ""),
-            )
-            for email, rec in self._state.data["users"].items()
-        }
+        return {email: self._make(email, rec) for email, rec in self._state.data["users"].items()}
 
     def normalize(self, email: str) -> str:
         return (email or "").strip().lower()
 
     def get(self, email: str) -> User | None:
         with self._lock:
-            rec = self._state.data["users"].get(self.normalize(email))
-            return self._users().get(self.normalize(email)) if rec else None
+            key = self.normalize(email)
+            rec = self._state.data["users"].get(key)
+            return self._make(key, rec) if rec else None
 
     def all(self) -> list[User]:
         with self._lock:
@@ -154,16 +186,53 @@ class UserStore:
                 data["users"][old.email] = new.record()
             return new
 
-    def set_signature(self, email: str, signature: str) -> User:
-        """Any user may set their own signature; it is appended to the mail they write."""
+    def set_signature(self, email: str, signature: str, html: bool = False) -> User:
+        """Any user may set their own signature (plain text or HTML); it is added to the mail they write."""
         signature = (signature or "").replace("\r\n", "\n").replace("\r", "\n").strip()
-        if len(signature) > MAX_SIGNATURE:
-            raise UserError(f"Signature must be at most {MAX_SIGNATURE} characters")
+        limit = MAX_SIGNATURE_HTML if html else MAX_SIGNATURE
+        if len(signature) > limit:
+            raise UserError(f"Signature must be at most {limit} characters")
         with self._lock:
             old = self.get(email)
             if old is None:
                 raise UserError("No such user")
-            new = replace(old, signature=signature)
+            new = replace(old, signature=signature, signature_html=bool(html and signature))
+            with self._state.mutate() as data:
+                data["users"][old.email] = new.record()
+            return new
+
+    def set_avatar(self, email: str, data_url: str = "", raw: bytes = b"", content_type: str = "") -> User:
+        """Set the profile picture from a browser-resized ``data:`` URL, or from raw uploaded bytes."""
+        if data_url:
+            m = _DATA_URL.match(data_url.strip())
+            if not m:
+                raise UserError("Use a PNG, JPEG or WebP picture")
+            content_type = m.group(1)
+            try:
+                raw = base64.b64decode("".join(m.group(2).split()), validate=True)
+            except (binascii.Error, ValueError):
+                raise UserError("That picture could not be read") from None
+        content_type = (content_type or "").lower().replace("image/jpg", "image/jpeg")
+        check = _AVATAR_MAGIC.get(content_type)
+        if not raw or check is None or not check(raw):
+            raise UserError("Use a PNG, JPEG or WebP picture")
+        if len(raw) > MAX_AVATAR:
+            raise UserError(f"Picture is too large ({MAX_AVATAR // 1000} KB at most)")
+        with self._lock:
+            old = self.get(email)
+            if old is None:
+                raise UserError("No such user")
+            new = replace(old, avatar_type=content_type, avatar=base64.b64encode(raw).decode())
+            with self._state.mutate() as data:
+                data["users"][old.email] = new.record()
+            return new
+
+    def clear_avatar(self, email: str) -> User:
+        with self._lock:
+            old = self.get(email)
+            if old is None:
+                raise UserError("No such user")
+            new = replace(old, avatar_type="", avatar="")
             with self._state.mutate() as data:
                 data["users"][old.email] = new.record()
             return new
@@ -182,15 +251,30 @@ class UserStore:
                 data["users"][old.email] = new.record()
             return new
 
+    def admin_count(self) -> int:
+        return sum(1 for u in self.all() if u.is_admin)
+
     def delete(self, email: str) -> None:
+        """Delete any account, the root admin included, as long as one admin is left.
+
+        Deleting the root account hands the root role to the longest-standing remaining admin.
+        """
         with self._lock:
             old = self.get(email)
             if old is None:
                 raise UserError("No such user")
+            if old.is_admin and self.admin_count() <= 1:
+                raise UserError("This is the only admin. Make someone else an admin first.")
+            heir = None
             if old.root:
-                raise UserError("The root account cannot be deleted")
+                admins = sorted(
+                    (u for u in self.all() if u.is_admin and u.email != old.email), key=lambda u: (u.created_at, u.email)
+                )
+                heir = admins[0]
             with self._state.mutate() as data:
                 del data["users"][old.email]
+                if heir:
+                    data["users"][heir.email] = replace(heir, root=True).record()
 
     # -- start-up --------------------------------------------------------
     def ensure_domain(self) -> bool:
@@ -215,6 +299,11 @@ class UserStore:
             existing = self.root()
             if existing:
                 return existing
+            admins = sorted((u for u in self.all() if u.is_admin), key=lambda u: (u.created_at, u.email))
+            if admins:  # the root account was deleted or renamed away: the longest-standing admin takes over
+                with self._state.mutate() as data:
+                    data["users"][admins[0].email] = replace(admins[0], root=True).record()
+                return self.get(admins[0].email)
             local = (email_hint.split("@", 1)[0] if email_hint else "") or "admin"
             local = local.strip().lower()
             if not LOCAL_PART.match(local):

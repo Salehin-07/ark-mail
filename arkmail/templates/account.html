@@ -1,14 +1,37 @@
 {% extends "base.html" %}
+{% from "_avatar.html" import photo %}
 {% block title %}Account · {{ app_name }}{% endblock %}
 {% block content %}
 <div class="page narrow">
   <h1>Account</h1>
   <p class="muted">Signed in as <strong>{{ user.email }}</strong></p>
+  <form method="post" enctype="multipart/form-data" class="card stack" id="avatar-form">
+    <h2>Profile picture</h2>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="action" value="avatar">
+    <input type="hidden" name="avatar_data" id="avatar-data">
+    <div class="avatar-edit">
+      <span class="avatar xl" id="avatar-preview" style="--h: {{ user.email|hue }}">{{ user.name|initial }}{{ photo(user.email) }}</span>
+      <div class="stack grow">
+        <input type="file" id="avatar-file" name="avatar_file" accept="image/png,image/jpeg,image/webp">
+        <small class="hint" id="avatar-note">Shown next to your name for everyone on this mail server. Other mail apps show a picture only if your address has a Gravatar. It is cropped to a square and shrunk automatically.</small>
+      </div>
+    </div>
+    <div class="row">
+      <button class="btn primary" type="submit">Save picture</button>
+      {% if user.avatar %}<button class="btn" type="submit" form="avatar-remove">Remove picture</button>{% endif %}
+    </div>
+  </form>
+  {% if user.avatar %}
+  <form method="post" id="avatar-remove"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="avatar_remove"></form>
+  {% endif %}
   <form method="post" class="card stack">
     <h2>Signature</h2>
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <input type="hidden" name="action" value="signature">
-    <label class="field"><span>Added to the bottom of the mail you write</span><textarea name="signature" rows="4" maxlength="{{ max_signature }}" placeholder="{{ 'Leave empty to use the default signature' if default_signature else 'Your name, title, phone…' }}">{{ user.signature }}</textarea><small class="hint">Plain text, up to {{ max_signature }} characters.{% if default_signature %} Empty means the site-wide default is used.{% endif %}</small></label>
+    <label class="field"><span>Added to the bottom of the mail you write</span><textarea name="signature" rows="6" maxlength="{{ max_signature_html }}" placeholder="{{ 'Leave empty to use the default signature' if default_signature else 'Your name, title, phone…' }}">{{ user.signature }}</textarea><small class="hint">Plain text (up to {{ max_signature }} characters), or HTML (up to {{ max_signature_html }}) with the box below ticked.{% if default_signature %} Empty means the site-wide default is used.{% endif %}</small></label>
+    <label class="check"><input type="checkbox" name="signature_html" value="1" {% if user.signature_html %}checked{% endif %}> This signature is HTML (links, bold, images, tables). Scripts and forms are removed.</label>
+    {% if sig_preview %}<div class="field"><span>Preview</span><div class="sig-preview">{{ sig_preview|safe }}</div></div>{% endif %}
     <button class="btn primary" type="submit">Save signature</button>
   </form>
   <form method="post" class="card stack">

@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon %}
+{% from "_avatar.html" import photo %}
 {% block title %}{{ msg.subject }} · {{ app_name }}{% endblock %}
 {% block content %}
 <div class="toolbar">
@@ -12,7 +13,7 @@
 <article class="message" data-id="{{ msg.id }}" data-folder="{{ folder }}">
   <h1 class="subject">{{ msg.subject }}</h1>
   <header class="msg-head">
-    <span class="avatar lg" style="--h: {{ msg.sender_addr|hue }}">{{ msg.sender_name|initial }}</span>
+    <span class="avatar lg" style="--h: {{ msg.sender_addr|hue }}">{{ msg.sender_name|initial }}{{ photo(msg.sender_addr) }}</span>
     <div class="meta">
       <div><strong>{{ msg.sender_name }}</strong> <span class="muted addr-chip">&lt;{{ msg.sender_addr }}&gt;</span></div>
       <details class="recipients"><summary class="muted small">to {{ 'me' if msg.to == [user.email] else msg.to|join(', ') }}</summary>

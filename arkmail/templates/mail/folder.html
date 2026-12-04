@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon %}
+{% from "_avatar.html" import photo %}
 {% block title %}{{ title }} · {{ app_name }}{% endblock %}
 {% block content %}
 <div class="toolbar">
@@ -22,7 +23,7 @@
   {% for m in messages %}
   <li>
     <a class="msg-row" href="{{ url_for('mail.view', name=folder, email_id=m.id) }}" data-id="{{ m.id }}">
-      <span class="avatar" style="--h: {{ (m.sender_addr if folder == 'inbox' else (m.to[0] if m.to else 'x'))|hue }}">{{ (m.sender_name if folder == 'inbox' else (m.to[0] if m.to else '?'))|initial }}</span>
+      <span class="avatar" style="--h: {{ (m.sender_addr if folder == 'inbox' else (m.to[0] if m.to else 'x'))|hue }}">{{ (m.sender_name if folder == 'inbox' else (m.to[0] if m.to else '?'))|initial }}{{ photo(m.sender_addr if folder == 'inbox' else (m.to[0] if m.to else '')) }}</span>
       <span class="who">{% if folder == 'sent' %}To: {{ m.to|join(', ') }}{% else %}{{ m.sender_name }}{% endif %}</span>
       <span class="subj">{{ m.subject }}</span>
       <time class="when" data-ts="{{ m.created_at|utc_iso }}" datetime="{{ m.created_at|utc_iso }}">{{ m.created_at[:10] }}</time>
