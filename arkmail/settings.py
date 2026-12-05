@@ -290,7 +290,7 @@ BOOT_VARS: tuple[tuple[str, str], ...] = (
     ("FLASK_DEBUG", "1 enables debug mode (never in production)."),
     ("PORT", "Port to listen on (default 8000; Render sets this)."),
     ("HOST", "Address to bind (default 0.0.0.0)."),
-    ("WEB_THREADS", "Worker threads (default 8). Keep a single process: state is held in memory."),
+    ("WEB_THREADS", "Worker threads (default 16). Keep a single process: state is held in memory."),
     ("WEB_TIMEOUT", "Request timeout in seconds (default 60)."),
 )
 
