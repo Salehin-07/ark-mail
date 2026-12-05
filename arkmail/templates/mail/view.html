@@ -34,7 +34,7 @@
   {% if files %}
   <section class="attachments" aria-label="Attachments">
     {% for a in files %}
-    <a class="chip" href="{{ url_for('mail.attachment', email_id=msg.id, attachment_id=a.id) }}">{{ icon('clip', 16) }} {{ a.filename or 'attachment' }}{% if a.size %} <span class="muted small">({{ ((a.size / 1024)|round|int) if a.size >= 1024 else 1 }} KB)</span>{% endif %}</a>
+    <a class="chip" href="{{ url_for('mail.attachment', name=folder, email_id=msg.id, attachment_id=a.id) }}">{{ icon('clip', 16) }} {{ a.filename or 'attachment' }}{% if a.size %} <span class="muted small">({{ ((a.size / 1024)|round|int) if a.size >= 1024 else 1 }} KB)</span>{% endif %}</a>
     {% endfor %}
   </section>
   {% endif %}

@@ -209,12 +209,36 @@ class MailService:
             raise self._guard(exc) from exc
         if not allowed:
             raise NotFound("Message not found")  # never reveal that it exists for someone else
+        if folder != "inbox" and not raw.get("attachments"):
+            # The sent-mail record does not carry its attachments; they come from their own endpoint.
+            raw = {**raw, "attachments": self._sent_attachments(email_id)}
         return _to_message(raw, folder)
 
-    def attachment_url(self, address: str, email_id: str, attachment_id: str) -> str:
-        self.get_message(address, "inbox", email_id)  # ownership check
+    def _sent_attachments(self, email_id: str) -> list[dict[str, Any]]:
+        items: list[dict[str, Any]] = []
+        after: str | None = None
         try:
-            details = resend.Emails.Receiving.Attachments.get(email_id, attachment_id)
+            while len(items) < 200:
+                params: dict[str, Any] = {"limit": 100}
+                if after:
+                    params["after"] = after
+                page = resend.Emails.Attachments.list(email_id, params)
+                data = page.get("data", []) or []
+                items.extend(data)
+                if not page.get("has_more") or not data:
+                    break
+                after = data[-1]["id"]
+        except Exception as exc:  # the message itself is still worth showing
+            log.info("Could not list attachments of sent mail %s: %s", email_id, exc)
+        return items
+
+    def attachment_url(self, address: str, email_id: str, attachment_id: str, folder: str = "inbox") -> str:
+        self.get_message(address, folder, email_id)  # ownership check
+        try:
+            if folder == "inbox":
+                details = resend.Emails.Receiving.Attachments.get(email_id, attachment_id)
+            else:
+                details = resend.Emails.Attachments.get(email_id, attachment_id)
         except Exception as exc:
             raise self._guard(exc) from exc
         return details["download_url"]

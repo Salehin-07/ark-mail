@@ -4,7 +4,7 @@ from flask import Blueprint, current_app, flash, g, redirect, render_template, r
 
 from arkmail.extensions import limiter
 from arkmail.security import login_required, login_user, safe_next, sanitize_signature
-from arkmail.users import MAX_AVATAR, MAX_SIGNATURE, MAX_SIGNATURE_HTML, UserError
+from arkmail.users import MAX_AVATAR, UserError
 
 bp = Blueprint("auth", __name__)
 
@@ -61,6 +61,9 @@ def account():
         elif action == "avatar_remove":
             users.clear_avatar(g.user.email)
             return redirect(url_for("auth.account"))
+        elif action == "mail_avatar":
+            users.set_mail_avatar(g.user.email, request.form.get("mail_avatar") == "1")
+            return redirect(url_for("auth.account"))
         elif action == "signature":
             try:
                 users.set_signature(g.user.email, request.form.get("signature", ""), request.form.get("signature_html") == "1")
@@ -85,8 +88,6 @@ def account():
         "account.html",
         min_length=max(8, settings.min_password_length),
         default_signature=settings.signature,
-        max_signature=MAX_SIGNATURE,
-        max_signature_html=MAX_SIGNATURE_HTML,
         sig_preview=sanitize_signature(g.user.signature) if g.user.signature_html else "",
         max_avatar_kb=MAX_AVATAR // 1000,
     )

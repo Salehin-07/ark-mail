@@ -21,8 +21,6 @@ if TYPE_CHECKING:
 
 DEFAULT_PASSWORD = "ark"
 MAX_PASSWORD = 128
-MAX_SIGNATURE = 1000
-MAX_SIGNATURE_HTML = 5000
 MAX_AVATAR = 40_000  # bytes. Pictures live inside the one shared state document, so they are kept small.
 _AVATAR_MAGIC = {
     "image/webp": lambda b: b[:4] == b"RIFF" and b[8:12] == b"WEBP",
@@ -50,6 +48,7 @@ class User:
     avatar_type: str = ""
     avatar: str = ""  # base64 of the picture; empty means none
     signature_html: bool = False
+    mail_avatar: bool = True  # put the profile picture into outgoing mail (served from a public link)
 
     @property
     def is_admin(self) -> bool:
@@ -86,6 +85,8 @@ class User:
         if self.avatar:
             rec["avatar_type"] = self.avatar_type
             rec["avatar"] = self.avatar
+        if not self.mail_avatar:
+            rec["mail_avatar"] = False
         return rec
 
 
@@ -117,6 +118,7 @@ class UserStore:
             rec.get("avatar_type", ""),
             rec.get("avatar", ""),
             bool(rec.get("signature_html")),
+            bool(rec.get("mail_avatar", True)),
         )
 
     def _users(self) -> dict[str, User]:
@@ -189,9 +191,6 @@ class UserStore:
     def set_signature(self, email: str, signature: str, html: bool = False) -> User:
         """Any user may set their own signature (plain text or HTML); it is added to the mail they write."""
         signature = (signature or "").replace("\r\n", "\n").replace("\r", "\n").strip()
-        limit = MAX_SIGNATURE_HTML if html else MAX_SIGNATURE
-        if len(signature) > limit:
-            raise UserError(f"Signature must be at most {limit} characters")
         with self._lock:
             old = self.get(email)
             if old is None:
@@ -223,6 +222,17 @@ class UserStore:
             if old is None:
                 raise UserError("No such user")
             new = replace(old, avatar_type=content_type, avatar=base64.b64encode(raw).decode())
+            with self._state.mutate() as data:
+                data["users"][old.email] = new.record()
+            return new
+
+    def set_mail_avatar(self, email: str, on: bool) -> User:
+        """Choose whether the profile picture is added to the mail this user sends."""
+        with self._lock:
+            old = self.get(email)
+            if old is None:
+                raise UserError("No such user")
+            new = replace(old, mail_avatar=bool(on))
             with self._state.mutate() as data:
                 data["users"][old.email] = new.record()
             return new

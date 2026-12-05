@@ -272,11 +272,61 @@ def test_personal_signature_beats_default_and_can_be_cleared(client, app):
     assert "Site default" in client.get("/compose").get_data(as_text=True)
 
 
-def test_signature_length_is_limited(client):
+def test_signature_has_no_length_limit(client, app):
     make_user(client)
     login(client, "alice@example.com", PW)
-    r = client.post("/account", data={"action": "signature", "signature": "x" * 1001})
-    assert r.status_code == 200 and b"at most 1000" in r.data
+    for html in ("", "1"):
+        long = "word " * 4000  # 20,000 characters
+        r = client.post("/account", data={"action": "signature", "signature": long, "signature_html": html})
+        assert r.status_code == 302
+        assert len(app.extensions["users"].get("alice@example.com").signature) == len(long.strip())
+
+
+def test_signature_does_not_make_plain_mail_look_designed():
+    from arkmail.blueprints.mail import is_simple
+
+    note = "<div>Thanks!</div>"
+    sig = '<div class="ark-sig" style="margin:0 0 16px"><table><tr><td><img src="https://x/l.png"></td><td style="color:#333">Ann</td></tr></table></div>'
+    assert is_simple(note) and is_simple(note + sig)
+    assert is_simple(
+        note + '<div class="gmail_signature"><div><img src="https://x/l.png"><table><tr><td>A</td></tr></table></div></div>'
+    )
+    assert is_simple(
+        note + '<div style="margin:0 0 16px"><table><tr><td style="background:#eee">old</td></tr></table></div>'
+    )  # sent before 1.0.4
+    assert not is_simple("<table><tr><td>Newsletter</td></tr></table>" + sig)
+    assert not is_simple("<div>Hi</div><img src='https://x/banner.png'>")
+
+
+def test_attachments_of_sent_mail_are_listed_and_downloadable(client, monkeypatch):
+    patch_resend(monkeypatch)
+    atts = [{"id": "a1", "filename": "plan.pdf", "size": 2048, "content_type": "application/pdf"}]
+    monkeypatch.setattr(
+        resend.Emails,
+        "get",
+        classmethod(
+            lambda c, i: {
+                "id": i,
+                "from": "alice@example.com" if i == "s1" else "bob@example.com",
+                "to": ["q@z.com"],
+                "subject": "Mine",
+                "created_at": "2026-01-01T09:00:00Z",
+                "html": "<p>hi</p>",
+                "text": "hi",
+            }
+        ),
+    )
+    monkeypatch.setattr(resend.Emails.Attachments, "list", classmethod(lambda c, i, p=None: {"data": atts, "has_more": False}))
+    monkeypatch.setattr(
+        resend.Emails.Attachments, "get", classmethod(lambda c, i, a: {"download_url": "https://files.example/plan.pdf"})
+    )
+    make_user(client)
+    login(client, "alice@example.com", PW)
+    page = client.get("/mail/sent/s1").get_data(as_text=True)
+    assert "plan.pdf" in page and "/mail/sent/s1/attachments/a1" in page
+    r = client.get("/mail/sent/s1/attachments/a1")
+    assert r.status_code == 302 and r.headers["Location"] == "https://files.example/plan.pdf"
+    assert client.get("/mail/sent/s2/attachments/a1").status_code == 404  # someone else's mail
 
 
 def test_signature_survives_password_and_role_changes(app):

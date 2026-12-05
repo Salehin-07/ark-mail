@@ -5,6 +5,7 @@ import html as _html
 import math
 import re
 from email.utils import formataddr, parseaddr
+from html.parser import HTMLParser
 
 from flask import Blueprint, abort, current_app, flash, g, redirect, render_template, request, url_for
 from markupsafe import Markup
@@ -27,7 +28,10 @@ _FRAME_CSS = (
 )
 # A frame that says "light" gets an opaque white canvas in a dark browser. Plain mail says "light dark" instead,
 # so it stays transparent and takes the app's colours; designed mail keeps its own light canvas.
-_SIMPLE_CSS = "html{color-scheme:light dark}@media (prefers-color-scheme:dark){html{color:#e8eaed}a{color:#8ab4f8}}"
+_SIMPLE_CSS = (
+    "html{color-scheme:light dark}@media (prefers-color-scheme:dark){html{color:#e8eaed}a{color:#8ab4f8}"
+    "body.simple *:not(a){color:inherit!important;background:transparent!important}}"
+)
 _DESIGNED_CSS = "html{color-scheme:light}"
 _FRAME_META = (
     '<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><base target="_blank">'
@@ -42,10 +46,69 @@ _HTTP_IMG = re.compile(r"""(<(?:img|td|th|table)\b[^>]*?\b(?:src|background)=")h
 _DESIGNED = re.compile(r"<(?:table|style|img|center|font|td|th|hr)\b|bgcolor|background", re.I)
 
 
+_SIG_MARK = re.compile(r"gmail_signature|moz-signature|ark-sig|ark-pic|outlooksignature|^signature$|^x_signature$", re.I)
+_VOID = frozenset("area base br col embed hr img input link meta param source track wbr".split())
+
+
+class _WithoutSignature(HTMLParser):
+    """Keeps the markup of a message except for signature blocks (our own, Gmail's, Thunderbird's, Outlook's)."""
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=False)
+        self.out: list[str] = []
+        self._skip = ""  # tag name of the signature block being skipped
+        self._depth = 0
+
+    def _is_signature(self, tag: str, attrs) -> bool:
+        a = {k: (v or "") for k, v in attrs}
+        if _SIG_MARK.search(a.get("class", "")) or _SIG_MARK.search(a.get("id", "")):
+            return True
+        # mail sent by Ark Mail before 1.0.4 marked its signature only by this exact style
+        return tag == "div" and a.get("style", "").replace(" ", "") == "margin:0016px"
+
+    def handle_starttag(self, tag, attrs):
+        if self._skip:
+            if tag == self._skip and tag not in _VOID:
+                self._depth += 1
+            return
+        if self._is_signature(tag, attrs) and tag not in _VOID:
+            self._skip, self._depth = tag, 1
+            return
+        self.out.append(self.get_starttag_text() or "")
+
+    def handle_startendtag(self, tag, attrs):
+        if not self._skip:
+            self.out.append(self.get_starttag_text() or "")
+
+    def handle_endtag(self, tag):
+        if self._skip:
+            if tag == self._skip:
+                self._depth -= 1
+                if self._depth == 0:
+                    self._skip = ""
+            return
+        self.out.append(f"</{tag}>")
+
+    def handle_data(self, data):
+        if not self._skip:
+            self.out.append(data)
+
+
+def without_signature(raw_html: str) -> str:
+    parser = _WithoutSignature()
+    try:
+        parser.feed(raw_html or "")
+        parser.close()
+    except Exception:  # noqa: BLE001 - malformed markup: judge the whole message instead
+        return raw_html or ""
+    return "".join(parser.out)
+
+
 def is_simple(raw_html: str) -> bool:
     """Plain, hand-typed mail (what Gmail/Outlook send for a short note): no tables, images or colours, so it
-    can blend into the app's own theme instead of sitting in a white box."""
-    return not _DESIGNED.search(raw_html or "")
+    can blend into the app's own theme instead of sitting in a white box. A signature (logo, table, colours)
+    does not make a note "designed"."""
+    return not _DESIGNED.search(without_signature(raw_html))
 
 
 def build_frame(body_html: str, raw_html: str, simple: bool = False) -> str:
@@ -68,7 +131,7 @@ def _inline_images(raw: str, msg) -> tuple[str, set[str]]:
             return m.group(0)
         used.add(aid)
         quote = '"' if not m.group(1).endswith(("'", '"')) else ""
-        return f"{m.group(1)}{quote}{url_for('mail.attachment', email_id=msg.id, attachment_id=aid)}{quote}"
+        return f"{m.group(1)}{quote}{url_for('mail.attachment', name=msg.folder, email_id=msg.id, attachment_id=aid)}{quote}"
 
     return _CID.sub(swap, raw), used
 
@@ -187,16 +250,17 @@ def view(name: str, email_id: str):
     )
 
 
-@bp.get("/mail/inbox/<email_id>/attachments/<attachment_id>")
+@bp.get("/mail/<name>/<email_id>/attachments/<attachment_id>")
 @login_required
-def attachment(email_id: str, attachment_id: str):
+def attachment(name: str, email_id: str, attachment_id: str):
+    name = _folder(name)
     try:
-        url = _svc().attachment_url(g.user.email, email_id, attachment_id)
+        url = _svc().attachment_url(g.user.email, email_id, attachment_id, name)
     except NotFound:
         abort(404)
     except MailError as exc:
         flash(str(exc), "error")
-        return redirect(url_for("mail.view", name="inbox", email_id=email_id))
+        return redirect(url_for("mail.view", name=name, email_id=email_id))
     return redirect(url)
 
 
@@ -215,8 +279,40 @@ def _signature() -> tuple[str, str]:
     return raw, ""
 
 
-def _with_html_signature(body: str, sig_html: str) -> tuple[str, str]:
-    """Text and HTML versions of the message with the HTML signature placed above any quoted reply/forward."""
+def _picture_url() -> str:
+    """Public link of the sender's profile picture, or "" when they have none, switched it off, or the app has no
+    public https address (mail apps cannot load a picture from localhost)."""
+    from arkmail.blueprints.avatars import public_avatar_url
+
+    user = g.user
+    if not (user.avatar and user.mail_avatar):
+        return ""
+    return public_avatar_url(user, _settings().public_url or request.url_root)
+
+
+def _picture_html(url: str) -> str:
+    if not url:
+        return ""
+    return (
+        f'<img class="ark-pic" src="{_html.escape(url, quote=True)}" alt="" width="56" height="56" '
+        'style="width:56px;height:56px;border-radius:50%;display:block;object-fit:cover">'
+    )
+
+
+def _signature_block(sig_html: str, picture: str) -> str:
+    if picture and sig_html:
+        return (
+            '<table class="ark-sig" role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 16px"><tr>'
+            f'<td valign="top" style="padding-right:12px">{picture}</td><td valign="top">{sig_html}</td></tr></table>'
+        )
+    if picture or sig_html:
+        return f'<div class="ark-sig" style="margin:0 0 16px">{picture or sig_html}</div>'
+    return ""
+
+
+def _with_html_signature(body: str, sig_html: str, picture: str = "") -> tuple[str, str]:
+    """Text and HTML versions of the message with the HTML signature (and picture) placed above any quoted
+    reply/forward."""
     m = _QUOTE_START.search(body)
     mine, quoted = (body[: m.start()], body[m.start() :]) if m else (body, "")
     sig_text = html_to_text(sig_html)
@@ -229,7 +325,9 @@ def _with_html_signature(body: str, sig_html: str) -> tuple[str, str]:
     parts = ['<div style="font-family:Arial,sans-serif;font-size:14px">']
     if mine.strip():
         parts.append(f'<div style="{pre}">{_html.escape(mine.rstrip())}</div>')
-    parts.append(f'<div style="margin:0 0 16px">{sig_html}</div>')
+    block = _signature_block(sig_html, picture)
+    if block:
+        parts.append(block)
     if quoted:
         parts.append(f'<div style="{pre}">{_html.escape(quoted.strip(chr(10)))}</div>')
     parts.append("</div>")
@@ -255,6 +353,7 @@ def _blank_form() -> dict[str, str]:
 def compose():
     form = _blank_form()
     sig, sig_html = _signature()
+    picture_url = _picture_url()
     if request.method == "GET":
         ref, mode = request.args.get("ref"), request.args.get("mode", "reply")
         if ref:
@@ -286,9 +385,10 @@ def compose():
                 form["body"] = block + form["body"]
             else:
                 form["body"] = (form["body"] + block) if form["body"] else block
-        return render_template("mail/compose.html", form=form, sig_html=sig_html, use_sig=True)
+        return render_template("mail/compose.html", form=form, sig_html=sig_html, use_sig=True, picture=picture_url, use_pic=True)
 
     use_sig = bool(sig_html) and request.form.get("sig") == "1"
+    use_pic = bool(picture_url) and request.form.get("pic") == "1"
     for key in form:
         value = request.form.get(key, "")
         form[key] = value if key == "body" else value.strip()
@@ -317,8 +417,15 @@ def compose():
     if problems:
         for p in problems:
             flash(p, "error")
-        return render_template("mail/compose.html", form=form, sig_html=sig_html, use_sig=use_sig), 400
-    text_body, html_body = _with_html_signature(form["body"], sig_html) if use_sig else (form["body"], "")
+        return render_template(
+            "mail/compose.html", form=form, sig_html=sig_html, use_sig=use_sig, picture=picture_url, use_pic=use_pic
+        ), 400
+    if use_sig or use_pic:
+        text_body, html_body = _with_html_signature(
+            form["body"], sig_html if use_sig else "", _picture_html(picture_url) if use_pic else ""
+        )
+    else:
+        text_body, html_body = form["body"], ""
     try:
         _svc().send(
             sender=formataddr((g.user.name, g.user.email)),
@@ -334,5 +441,7 @@ def compose():
         )
     except MailError as exc:
         flash(str(exc), "error")
-        return render_template("mail/compose.html", form=form, sig_html=sig_html, use_sig=use_sig), 502
+        return render_template(
+            "mail/compose.html", form=form, sig_html=sig_html, use_sig=use_sig, picture=picture_url, use_pic=use_pic
+        ), 502
     return redirect(url_for("mail.folder", name="sent"))
