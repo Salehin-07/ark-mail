@@ -351,7 +351,7 @@ def test_reply_puts_signature_above_the_quote(client, monkeypatch):
     assert page.index("-- \nAlice") < page.index("wrote:")
 
 
-def test_simple_mail_blends_in_and_designed_mail_does_not(client, monkeypatch):
+def test_simple_mail_blends_in_and_designed_mail_does_not(client, app, monkeypatch):
     patch_resend(monkeypatch)
     make_user(client)
     login(client, "alice@example.com", PW)
@@ -359,7 +359,44 @@ def test_simple_mail_blends_in_and_designed_mail_does_not(client, monkeypatch):
     monkeypatch.setattr(resend.Emails.Receiving, "get", classmethod(lambda c, i, p=None: simple))
     page = client.get("/mail/inbox/r1").get_data(as_text=True)
     assert 'class="mail-body simple"' in page and "color-scheme:light dark" in page  # transparent canvas in dark mode
+    app.extensions["mail"].invalidate()  # messages are cached for a few minutes
     designed = {**RECEIVED[0], "html": '<table><tr><td><img src="https://x.example/a.png"></td></tr></table>', "text": "x"}
     monkeypatch.setattr(resend.Emails.Receiving, "get", classmethod(lambda c, i, p=None: designed))
     page = client.get("/mail/inbox/r1").get_data(as_text=True)
     assert 'class="mail-body"' in page and "mail-body simple" not in page and "color-scheme:light}" in page
+
+
+def test_static_files_are_cached_for_a_year_and_pages_are_gzipped(client, app):
+    from arkmail.app import ASSET_V
+
+    login(client)
+    css = client.get(f"/static/css/app.css?v={ASSET_V}", headers={"Accept-Encoding": "gzip"})
+    assert css.headers["Cache-Control"] == "public, max-age=31536000, immutable"
+    assert css.headers["Content-Encoding"] == "gzip" and len(css.data) < 12000
+    page = client.get("/account", headers={"Accept-Encoding": "gzip"})
+    assert page.headers["Content-Encoding"] == "gzip" and page.headers["Cache-Control"] == "no-store"
+    import gzip
+
+    assert b"Account" in gzip.decompress(page.data)
+    plain = client.get("/account")
+    assert "Content-Encoding" not in plain.headers and b"Account" in plain.data
+
+
+def test_a_message_is_fetched_once_but_ownership_is_always_checked(client, monkeypatch):
+    patch_resend(monkeypatch)
+    calls = []
+    real = resend.Emails.Receiving.get
+
+    def counting(cls, i, p=None):
+        calls.append(i)
+        return real(i)
+
+    monkeypatch.setattr(resend.Emails.Receiving, "get", classmethod(counting))
+    make_user(client)
+    login(client, "alice@example.com", PW)
+    assert client.get("/mail/inbox/r1").status_code == 200
+    assert client.get("/mail/inbox/r1").status_code == 200
+    assert calls == ["r1"]
+    client.post("/logout")
+    client.post("/login", data={"email": "admin@example.com", "password": "ark"})
+    assert client.get("/mail/inbox/r1").status_code == 404  # cached, but not this mailbox's

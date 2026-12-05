@@ -13,7 +13,7 @@ import sys
 def main() -> int:
     host = os.environ.get("HOST", "0.0.0.0")  # noqa: S104 - a server has to listen on all interfaces
     port = int(os.environ.get("PORT", "8000"))
-    threads = os.environ.get("WEB_THREADS", "8")
+    threads = os.environ.get("WEB_THREADS", "16")
     timeout = os.environ.get("WEB_TIMEOUT", "60")
     if os.name != "nt":
         try:

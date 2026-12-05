@@ -19,6 +19,8 @@ import threading
 import time
 from collections import OrderedDict
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import TimeoutError as FutureTimeout
 
 import httpx
 
@@ -80,16 +82,39 @@ class AvatarCache:
         self._items: OrderedDict[str, tuple[float, Picture | None]] = OrderedDict()
         self._inflight: dict[str, threading.Event] = {}
         self._lock = threading.Lock()
+        self._pool: ThreadPoolExecutor | None = None
 
     def _http(self) -> httpx.Client:
         if self._client is None:
-            self._client = httpx.Client(timeout=4.0, follow_redirects=True, headers={"User-Agent": "ArkMail"})
+            self._client = httpx.Client(timeout=3.0, follow_redirects=True, headers={"User-Agent": "ArkMail"})
         return self._client
 
     # -- public ------------------------------------------------------------------------------------
     def lookup(self, address: str, *, gravatar: bool = True, logos: bool = True, own_domain: str = "") -> Picture | None:
         key = f"a{int(gravatar)}{int(logos)}:{gravatar_hash(address)}"
         return self._cached(key, lambda: self._resolve(address, gravatar, logos, own_domain))
+
+    def lookup_soon(
+        self, address: str, *, gravatar: bool = True, logos: bool = True, own_domain: str = "", wait: float = 1.2
+    ) -> tuple[Picture | None, bool]:
+        """Like ``lookup`` but never holds a web thread longer than ``wait`` seconds: a slow lookup carries on in a
+        small background pool and fills the cache for the next request. Returns (picture, finished)."""
+        key = f"a{int(gravatar)}{int(logos)}:{gravatar_hash(address)}"
+        with self._lock:
+            hit = self._items.get(key)
+            if hit and hit[0] > time.monotonic():
+                return hit[1], True
+            if self._pool is None:
+                self._pool = ThreadPoolExecutor(max_workers=4, thread_name_prefix="avatar")
+            pool = self._pool
+        future = pool.submit(self.lookup, address, gravatar=gravatar, logos=logos, own_domain=own_domain)
+        try:
+            return future.result(timeout=wait), True
+        except FutureTimeout:
+            return None, False
+        except Exception:  # noqa: BLE001 - a picture is never worth an error page
+            log.info("Picture lookup crashed", exc_info=True)
+            return None, True
 
     # -- resolving ---------------------------------------------------------------------------------
     def _resolve(self, address: str, gravatar: bool, logos: bool, own_domain: str) -> tuple[Picture | None, int]:

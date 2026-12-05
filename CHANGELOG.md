@@ -2,12 +2,18 @@
 
 ## 1.0.4
 
-Signatures, sent mail and plain mail.
+Signatures, sent mail, plain mail and speed.
 
 - **No signature length limit.** The 1000 / 5000 character caps are gone, for plain-text and HTML signatures.
 - **No more white box around mail with a signature.** A short note stays in the app's colours even when it ends in a signature (logo, table, colours), whether you sent it or someone sent it to you. Signature blocks are ignored when deciding whether a message is a designed newsletter (ours, Gmail, Thunderbird, Outlook, and mail Ark Mail sent before this version). In dark mode, signature colours that assume a white page are made readable.
 - **Attachments show in Sent.** Files you sent are now listed in the sent message and can be downloaded, like on received mail.
 - **Plain mail with attachments stays plain.** Notes with attachments, pasted pictures, `<font>`/`<style>` markup from Outlook or Apple Mail, or a tracking pixel are no longer shown in a white box; only layout tables, background colours/images and pictures from the web mark a message as a designed newsletter.
+- **Faster.** Measured on a 1,500-message mailbox with a 250 ms Resend round trip:
+  - Inbox and search pages render about 5x faster (33 ms to 6 ms): the parsed, sorted listing is reused until the mailbox cache expires, instead of being rebuilt on every request.
+  - Reopening a message, replying to it or forwarding it takes about 2 ms instead of a Resend round trip (about 250 ms): messages never change, so they are kept for 5 minutes (ownership is still checked on every request).
+  - Pages, stylesheet, script and JSON are gzip-compressed (inbox 53 KB to 4.5 KB, stylesheet 22 KB to 5 KB).
+  - Static files are cached for a year by the browser (their URLs already change with every edit), so repeat visits and the installed app load them from the device.
+  - A slow Gravatar or logo lookup no longer ties up a web thread: it carries on in a small background pool, the initial letter shows meanwhile and the picture appears on the next view. The lookup timeout is 3 s (was 4 s) and the server now runs 16 threads by default (was 8, `WEB_THREADS`).
 
 ## 1.0.3
 

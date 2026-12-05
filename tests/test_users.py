@@ -184,3 +184,29 @@ def test_html_signature_is_sanitised_and_sent_in_both_parts(admin, app):
     page = admin.get("/compose").get_data(as_text=True)
     assert "Add my signature" in page and "<b>Ann</b>" in page
     assert "<b>Ann</b>" not in page.split("<textarea", 1)[1].split("</textarea>")[0]
+
+
+def test_slow_picture_lookup_does_not_hold_the_request(app, admin):
+    import threading
+    import time
+
+    from arkmail.avatars import AvatarCache
+
+    release = threading.Event()
+
+    class Slow(AvatarCache):
+        def _get(self, url, params):
+            release.wait(5)
+            return ("image/png", PNG), 60
+
+    app.extensions["pictures"] = slow = Slow()
+    started = time.monotonic()
+    r = admin.get("/avatar/new@someshop.com")
+    assert time.monotonic() - started < 3 and r.status_code == 404 and r.headers["Cache-Control"] == "no-store"
+    release.set()
+    for _ in range(50):  # the background lookup finishes and the next request is served from the cache
+        r = admin.get("/avatar/new@someshop.com")
+        if r.status_code == 200:
+            break
+        time.sleep(0.1)
+    assert r.status_code == 200 and slow

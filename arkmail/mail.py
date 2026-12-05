@@ -12,6 +12,7 @@ import html
 import logging
 import threading
 import time
+from collections import OrderedDict
 from dataclasses import dataclass, field
 from email.utils import parseaddr
 from typing import Any
@@ -124,6 +125,8 @@ class MailService:
         self.settings = settings
         self.enabled = False
         self._cache: dict[str, tuple[float, list[dict[str, Any]]]] = {}
+        self._parsed: dict[tuple[str, str], tuple[list[dict[str, Any]], list[Message]]] = {}
+        self._messages: OrderedDict[tuple[str, str], tuple[float, dict[str, Any]]] = OrderedDict()
         self._lock = threading.Lock()
         self.configure()
 
@@ -176,33 +179,50 @@ class MailService:
     def invalidate(self) -> None:
         with self._lock:
             self._cache.clear()
+            self._parsed.clear()
+            self._messages.clear()
 
     # -- listing -----------------------------------------------------------
     def list_messages(self, address: str, folder: str, query: str = "", force: bool = False) -> list[Message]:
         address = address.lower()
         raw = self._scan("inbox" if folder == "inbox" else "sent", force)
-        if folder == "inbox":
-            mine = [r for r in raw if address in _recipients(r)]
+        memo = self._parsed.get((address, folder))
+        if memo and memo[0] is raw:  # same listing as last time: reuse the parsed, sorted messages
+            msgs = memo[1]
         else:
-            mine = [r for r in raw if addr_of(r.get("from", "")) == address]
-        msgs = [_to_message(r, folder) for r in mine]
+            if folder == "inbox":
+                mine = [r for r in raw if address in _recipients(r)]
+            else:
+                mine = [r for r in raw if addr_of(r.get("from", "")) == address]
+            msgs = sorted((_to_message(r, folder) for r in mine), key=lambda m: m.created_at, reverse=True)
+            self._parsed[(address, folder)] = (raw, msgs)
         q = query.strip().lower()
         if q:
             msgs = [m for m in msgs if q in m.subject.lower() or q in m.sender.lower() or any(q in t.lower() for t in m.to)]
-        msgs.sort(key=lambda m: m.created_at, reverse=True)
-        return msgs
+        return list(msgs)
 
     # -- single message ----------------------------------------------------
     def get_message(self, address: str, folder: str, email_id: str) -> Message:
         self._require()
         address = address.lower()
+        key = (folder, email_id)
+        with self._lock:
+            hit = self._messages.get(key)
+            if hit and hit[0] > time.monotonic():
+                self._messages.move_to_end(key)
+                raw = hit[1]
+            else:
+                raw = None
+        if raw is not None:  # a message never changes once sent or received; the ownership check still runs
+            if not self._owns(raw, address, folder):
+                raise NotFound("Message not found")
+            return _to_message(raw, folder)
         try:
             if folder == "inbox":
                 raw = resend.Emails.Receiving.get(email_id)
-                allowed = address in _recipients(raw)
             else:
                 raw = resend.Emails.get(email_id)
-                allowed = addr_of(raw.get("from", "")) == address
+            allowed = self._owns(raw, address, folder)
         except Exception as exc:
             if isinstance(exc, ResendError) and str(getattr(exc, "code", "")) == "404":
                 raise NotFound("Message not found") from exc
@@ -212,7 +232,17 @@ class MailService:
         if folder != "inbox" and not raw.get("attachments"):
             # The sent-mail record does not carry its attachments; they come from their own endpoint.
             raw = {**raw, "attachments": self._sent_attachments(email_id)}
+        with self._lock:
+            self._messages[key] = (time.monotonic() + 300, raw)
+            while len(self._messages) > 64:
+                self._messages.popitem(last=False)
         return _to_message(raw, folder)
+
+    @staticmethod
+    def _owns(raw: dict[str, Any], address: str, folder: str) -> bool:
+        if folder == "inbox":
+            return address in _recipients(raw)
+        return addr_of(raw.get("from", "")) == address
 
     def _sent_attachments(self, email_id: str) -> list[dict[str, Any]]:
         items: list[dict[str, Any]] = []

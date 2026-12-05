@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import gzip
 import html as _html
 import re
 from functools import wraps
@@ -83,7 +84,34 @@ _CSP = (
 )
 
 
+_COMPRESSIBLE = {"application/json", "application/javascript", "text/javascript", "image/svg+xml", "application/manifest+json"}
+
+
+def _compress(response) -> None:
+    """gzip text responses (pages, CSS, JS, JSON, SVG): a message page or the stylesheet shrinks about 4-6x."""
+    if (
+        response.status_code != 200
+        or response.headers.get("Content-Encoding")
+        or request.method == "HEAD"
+        or "gzip" not in request.headers.get("Accept-Encoding", "").lower()
+        or not (response.mimetype.startswith("text/") or response.mimetype in _COMPRESSIBLE)
+    ):
+        return
+    response.direct_passthrough = False
+    data = response.get_data()
+    if len(data) < 600:
+        return
+    response.set_data(gzip.compress(data, compresslevel=5, mtime=0))
+    response.headers["Content-Encoding"] = "gzip"
+    response.headers.add("Vary", "Accept-Encoding")
+    response.headers.pop("ETag", None)  # the weak/strong tag described the uncompressed bytes
+
+
 def apply_headers(response):
+    if request.endpoint == "static" and "v" in request.args and response.status_code == 200:
+        # Static URLs carry ?v=<hash of the files>, so a changed file always has a new URL: cache for a year.
+        response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+    _compress(response)
     img = "'self' data: https:"
     response.headers.setdefault("Content-Security-Policy", _CSP.format(img=img))
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
@@ -92,7 +120,7 @@ def apply_headers(response):
     response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
     if request.is_secure:
         response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
-    if g.get("user") is not None and request.endpoint != "avatars.avatar":
+    if g.get("user") is not None and request.endpoint not in {"avatars.avatar", "static"}:
         response.headers["Cache-Control"] = "no-store"
     return response
 

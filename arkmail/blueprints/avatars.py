@@ -25,8 +25,12 @@ def avatar(address: str):
         s = ext["settings"]
         if not (s.avatars_gravatar or s.avatars_logos):
             abort(404)
-        found = ext["pictures"].lookup(address, gravatar=s.avatars_gravatar, logos=s.avatars_logos, own_domain=s.mail_domain)
+        found, done = ext["pictures"].lookup_soon(
+            address, gravatar=s.avatars_gravatar, logos=s.avatars_logos, own_domain=s.mail_domain
+        )
         if found is None:
+            if not done:  # still being looked up in the background: show the initial now, the picture next time
+                return Response(status=404, headers={"Cache-Control": "no-store"})
             abort(404)
         kind, body = found
     resp = Response(body, mimetype=kind)
