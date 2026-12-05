@@ -48,7 +48,6 @@ class User:
     avatar_type: str = ""
     avatar: str = ""  # base64 of the picture; empty means none
     signature_html: bool = False
-    mail_avatar: bool = True  # put the profile picture into outgoing mail (served from a public link)
 
     @property
     def is_admin(self) -> bool:
@@ -85,8 +84,6 @@ class User:
         if self.avatar:
             rec["avatar_type"] = self.avatar_type
             rec["avatar"] = self.avatar
-        if not self.mail_avatar:
-            rec["mail_avatar"] = False
         return rec
 
 
@@ -118,7 +115,6 @@ class UserStore:
             rec.get("avatar_type", ""),
             rec.get("avatar", ""),
             bool(rec.get("signature_html")),
-            bool(rec.get("mail_avatar", True)),
         )
 
     def _users(self) -> dict[str, User]:
@@ -222,17 +218,6 @@ class UserStore:
             if old is None:
                 raise UserError("No such user")
             new = replace(old, avatar_type=content_type, avatar=base64.b64encode(raw).decode())
-            with self._state.mutate() as data:
-                data["users"][old.email] = new.record()
-            return new
-
-    def set_mail_avatar(self, email: str, on: bool) -> User:
-        """Choose whether the profile picture is added to the mail this user sends."""
-        with self._lock:
-            old = self.get(email)
-            if old is None:
-                raise UserError("No such user")
-            new = replace(old, mail_avatar=bool(on))
             with self._state.mutate() as data:
                 data["users"][old.email] = new.record()
             return new

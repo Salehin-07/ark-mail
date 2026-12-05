@@ -23,11 +23,6 @@
     <div class="sig-preview">{{ sig_html|safe }}</div>
   </div>
   {% endif %}
-  {% if picture %}
-  <div class="sig-box">
-    <label class="check"><input type="checkbox" name="pic" value="1" {% if use_pic %}checked{% endif %}> Add my picture</label>
-  </div>
-  {% endif %}
   <ul class="file-list" id="file-list"></ul>
   <div class="compose-foot">
     <button class="btn primary" type="submit" id="send-btn">Send</button>

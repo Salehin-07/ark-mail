@@ -14,7 +14,7 @@
       <span class="avatar xl" id="avatar-preview" style="--h: {{ user.email|hue }}">{{ user.name|initial }}{{ photo(user.email) }}</span>
       <div class="stack grow">
         <input type="file" id="avatar-file" name="avatar_file" accept="image/png,image/jpeg,image/webp">
-        <small class="hint" id="avatar-note">Shown next to your name for everyone on this mail server. It is cropped to a square and shrunk automatically. Other mail apps choose their own picture for a sender (usually a Gravatar), so Ark Mail can also add your picture to the mail you send (switch below).</small>
+        <small class="hint" id="avatar-note">Shown next to your name for everyone on this mail server. Other mail apps show a picture only if your address has a Gravatar. It is cropped to a square and shrunk automatically.</small>
       </div>
     </div>
     <div class="row">
@@ -24,16 +24,6 @@
   </form>
   {% if user.avatar %}
   <form method="post" id="avatar-remove"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="avatar_remove"></form>
-  {% endif %}
-  {% if user.avatar %}
-  <form method="post" class="card stack">
-    <h2>Picture in sent mail</h2>
-    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <input type="hidden" name="action" value="mail_avatar">
-    <label class="check"><input type="checkbox" name="mail_avatar" value="1" {% if user.mail_avatar %}checked{% endif %}> Add my profile picture to the mail I send</label>
-    <small class="hint">It appears at the bottom of the message, next to your signature, and is loaded from a public link on this server, so anyone who receives your mail can see it. Mail apps do not use it as your avatar; that is decided by each recipient's mail app.</small>
-    <button class="btn primary" type="submit">Save</button>
-  </form>
   {% endif %}
   <form method="post" class="card stack">
     <h2>Signature</h2>

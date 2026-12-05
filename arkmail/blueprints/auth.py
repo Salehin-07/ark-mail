@@ -61,9 +61,6 @@ def account():
         elif action == "avatar_remove":
             users.clear_avatar(g.user.email)
             return redirect(url_for("auth.account"))
-        elif action == "mail_avatar":
-            users.set_mail_avatar(g.user.email, request.form.get("mail_avatar") == "1")
-            return redirect(url_for("auth.account"))
         elif action == "signature":
             try:
                 users.set_signature(g.user.email, request.form.get("signature", ""), request.form.get("signature_html") == "1")

@@ -153,36 +153,3 @@ def test_domain_report_lists_dns_records(admin, monkeypatch):
     )
     page = admin.get("/admin/mail").data
     assert b"example.com is pending" in page and b"v=spf1 x" in page
-
-
-PNG = b"\x89PNG\r\n\x1a\n" + b"0" * 64
-
-
-def test_profile_picture_is_added_to_outgoing_mail_and_served_publicly(alice, app, monkeypatch):
-    app.extensions["settings"].update({"public_url": "https://mail.example.com"})
-    users = app.extensions["users"]
-    users.set_avatar("alice@example.com", raw=PNG, content_type="image/png")
-    calls = capture(monkeypatch)
-    page = alice.get("/compose").get_data(as_text=True)
-    assert "Add my picture" in page
-    alice.post("/compose", data={"to": "f@gmail.com", "body": "hello", "pic": "1"})
-    html_out = calls[0][0]["html"]
-    assert 'class="ark-pic"' in html_out and "https://mail.example.com/p/" in html_out
-    assert "ark-pic" not in calls[0][0]["text"]
-    url = html_out.split('src="')[1].split('"')[0].replace("https://mail.example.com", "")
-    alice.post("/logout")
-    r = alice.get(url)  # anyone can load it, no sign-in
-    assert r.status_code == 200 and r.data == PNG and r.mimetype == "image/png"
-    assert alice.get("/p/" + "0" * 24 + "/x").status_code == 404
-    login(alice, "alice@example.com", PW)
-    alice.post("/account", data={"action": "mail_avatar"})  # box unticked
-    assert alice.get(url).status_code == 404
-    calls.clear()
-    alice.post("/compose", data={"to": "f@gmail.com", "body": "hello", "pic": "1"})
-    assert "ark-pic" not in calls[0][0]["html"]
-
-
-def test_no_picture_in_mail_without_a_public_https_address(alice, app, monkeypatch):
-    users = app.extensions["users"]
-    users.set_avatar("alice@example.com", raw=PNG, content_type="image/png")
-    assert "Add my picture" not in alice.get("/compose").get_data(as_text=True)

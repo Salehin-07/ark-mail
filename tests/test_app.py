@@ -296,6 +296,10 @@ def test_signature_does_not_make_plain_mail_look_designed():
     )  # sent before 1.0.4
     assert not is_simple("<table><tr><td>Newsletter</td></tr></table>" + sig)
     assert not is_simple("<div>Hi</div><img src='https://x/banner.png'>")
+    # ordinary mail with attachments (Outlook/Apple Mail markup, pasted pictures, tracking pixel) stays plain
+    assert is_simple('<style>p{margin:0}</style><font face="Arial"><p>See attached</p></font><hr>')
+    assert is_simple('<div>See attached<br><img src="cid:img1"><img src="data:image/png;base64,AAAA"></div>')
+    assert is_simple('<div>Hi</div><img src="https://t.example/p.gif" width="1" height="1">')
 
 
 def test_attachments_of_sent_mail_are_listed_and_downloadable(client, monkeypatch):

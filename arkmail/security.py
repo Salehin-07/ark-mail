@@ -92,7 +92,7 @@ def apply_headers(response):
     response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
     if request.is_secure:
         response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
-    if g.get("user") is not None and request.endpoint not in {"avatars.avatar", "avatars.public_avatar"}:
+    if g.get("user") is not None and request.endpoint != "avatars.avatar":
         response.headers["Cache-Control"] = "no-store"
     return response
 

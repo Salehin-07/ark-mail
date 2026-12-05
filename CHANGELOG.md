@@ -2,12 +2,12 @@
 
 ## 1.0.4
 
-Signatures, sent mail and pictures.
+Signatures, sent mail and plain mail.
 
 - **No signature length limit.** The 1000 / 5000 character caps are gone, for plain-text and HTML signatures.
 - **No more white box around mail with a signature.** A short note stays in the app's colours even when it ends in a signature (logo, table, colours), whether you sent it or someone sent it to you. Signature blocks are ignored when deciding whether a message is a designed newsletter (ours, Gmail, Thunderbird, Outlook, and mail Ark Mail sent before this version). In dark mode, signature colours that assume a white page are made readable.
 - **Attachments show in Sent.** Files you sent are now listed in the sent message and can be downloaded, like on received mail.
-- **Your picture in the mail you send.** Mail apps choose a sender's avatar themselves (usually a Gravatar), so a picture uploaded here cannot appear as the avatar in a recipient's app. Instead, Ark Mail can add your profile picture at the bottom of the message, beside your signature, loaded from a public link (`/p/...`) on your server. Needs a public https address (set *Public URL*). Compose has an *Add my picture* switch; Account has *Add my profile picture to the mail I send*, on by default.
+- **Plain mail with attachments stays plain.** Notes with attachments, pasted pictures, `<font>`/`<style>` markup from Outlook or Apple Mail, or a tracking pixel are no longer shown in a white box; only layout tables, background colours/images and pictures from the web mark a message as a designed newsletter.
 
 ## 1.0.3
 
