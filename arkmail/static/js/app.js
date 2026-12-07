@@ -141,7 +141,7 @@
 
   // Compose
   $$("[data-toggle]").forEach((b) => b.addEventListener("click", () => {
-    const row = $(b.dataset.toggle); row.hidden = !row.hidden; if (!row.hidden) $("input", row).focus();
+    const row = $(b.dataset.toggle); row.hidden = false; b.hidden = true; $("input", row).focus();
   }));
   const files = $("#f-files"), fileList = $("#file-list");
   if (files) files.addEventListener("change", () => {

@@ -7,15 +7,17 @@
   <input type="hidden" name="in_reply_to" value="{{ form.in_reply_to }}">
   <input type="hidden" name="token" value="{{ form.token }}">
   <div class="compose-head">
-    <strong>New message</strong>
-    <a class="icon-btn" href="{{ url_for('mail.folder', name='inbox') }}" aria-label="Discard">{{ icon('x') }}</a>
+    <a class="icon-btn" href="{{ url_for('mail.folder', name='inbox') }}" aria-label="Back to inbox">{{ icon('back') }}</a>
+    <h1>New message</h1>
   </div>
-  <div class="row"><label for="f-from">From</label><input id="f-from" value="{{ user.email }}" disabled></div>
-  <div class="row"><label for="f-to">To</label><input id="f-to" name="to" value="{{ form.to }}" placeholder="name@example.com, another@example.com" autocomplete="off" inputmode="email" autocapitalize="none" required>
-    <button type="button" class="link" data-toggle="#row-cc">Cc</button><button type="button" class="link" data-toggle="#row-bcc">Bcc</button></div>
-  <div class="row" id="row-cc" {% if not form.cc %}hidden{% endif %}><label for="f-cc">Cc</label><input id="f-cc" name="cc" value="{{ form.cc }}" autocomplete="off"></div>
-  <div class="row" id="row-bcc" {% if not form.bcc %}hidden{% endif %}><label for="f-bcc">Bcc</label><input id="f-bcc" name="bcc" value="{{ form.bcc }}" autocomplete="off"></div>
+  <div class="fields">
+  <div class="row"><span class="lbl">From</span><span class="from">{{ user.email }}</span></div>
+  <div class="row"><label for="f-to">To</label><input id="f-to" name="to" value="{{ form.to }}" placeholder="Recipients, separated by commas" autocomplete="off" inputmode="email" autocapitalize="none" required>
+    <button type="button" class="pill" data-toggle="#row-cc" {% if form.cc %}hidden{% endif %}>Cc</button><button type="button" class="pill" data-toggle="#row-bcc" {% if form.bcc %}hidden{% endif %}>Bcc</button></div>
+  <div class="row" id="row-cc" {% if not form.cc %}hidden{% endif %}><label for="f-cc">Cc</label><input id="f-cc" name="cc" value="{{ form.cc }}" autocomplete="off" inputmode="email" autocapitalize="none"></div>
+  <div class="row" id="row-bcc" {% if not form.bcc %}hidden{% endif %}><label for="f-bcc">Bcc</label><input id="f-bcc" name="bcc" value="{{ form.bcc }}" autocomplete="off" inputmode="email" autocapitalize="none"></div>
   <div class="row"><label for="f-subject">Subject</label><input id="f-subject" name="subject" value="{{ form.subject }}" maxlength="300"></div>
+  </div>
   <textarea name="body" aria-label="Message body" placeholder="Write your message…" {% if not form.to %}autofocus{% endif %}>{{ form.body }}</textarea>
   {% if sig_html %}
   <div class="sig-box">
@@ -25,8 +27,8 @@
   {% endif %}
   <ul class="file-list" id="file-list"></ul>
   <div class="compose-foot">
-    <button class="btn primary" type="submit" id="send-btn">Send</button>
-    <label class="icon-btn" for="f-files" title="Attach files" aria-label="Attach files">{{ icon('clip') }}</label>
+    <button class="btn primary" type="submit" id="send-btn">{{ icon('send', 18) }} Send</button>
+    <label class="btn" for="f-files">{{ icon('clip', 18) }} Attach</label>
     <input id="f-files" type="file" name="attachments" multiple hidden>
     <span class="spacer"></span>
     <a class="btn ghost" href="{{ url_for('mail.folder', name='inbox') }}">Discard</a>

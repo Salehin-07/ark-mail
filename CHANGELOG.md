@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.5
+
+A redesigned compose page.
+
+- **Recipient fields fixed.** From, To, Cc, Bcc and Subject each sit on one line, grouped in one box, with the field you are typing in marked.
+- **Cc and Bcc** are small buttons that disappear once their field is open.
+- Boxed message area, a labelled Attach button and a Send bar that stays on screen.
+
 ## 1.0.4
 
 Signatures, sent mail, plain mail and speed.
