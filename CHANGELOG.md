@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.1.0
+
+MCP: let AI apps read, search and send mail. See [docs/MCP.md](docs/MCP.md).
+
+- **MCP server at `/mcp`** (Streamable HTTP). Works with Claude Code, Codex, opencode, Gemini CLI, Claude (web, desktop, mobile), ChatGPT and any client that supports remote MCP servers. Tools: `whoami`, `list_messages`, `search_messages`, `read_message`, `get_attachment_link`, `send_email`, `reply_to_message`.
+- **Two ways in, both admin-only.** Access tokens made under *Dashboard → Connections* (shown once, stored hashed), or OAuth 2.1 (discovery, dynamic client registration, PKCE S256, refresh-token rotation) where an admin must be signed in to approve an app, pick its mailbox and its permissions.
+- **Permissions per connection:** read and/or send. Read-only connections do not see the send tools. Sending shares the web app's per-minute and per-day limits.
+- **Safe by construction.** A connection is bound to one mailbox, stops when its admin is demoted or deleted, and can be revoked instantly. New switch *Allow MCP connections* under Security turns everything off.
+- New **Connections** page: server address, create and revoke tokens, approved OAuth apps with last use, copy-paste setup for each client.
+- Accounts file gains an `mcp` section (older files load unchanged).
+
 ## 1.0.5
 
 A redesigned compose page.

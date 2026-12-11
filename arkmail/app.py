@@ -14,6 +14,7 @@ from werkzeug.middleware.proxy_fix import ProxyFix
 from arkmail import logbuffer
 from arkmail.avatars import AvatarCache, plausible
 from arkmail.config import BootstrapFile, ConfigError, load_env
+from arkmail.connections import Connections
 from arkmail.extensions import csrf, limiter
 from arkmail.keepalive import KeepAlive
 from arkmail.mail import MailService, addr_of
@@ -153,6 +154,7 @@ def create_app(
         env=env,
         boot_debug=debug,
         pictures=AvatarCache(),
+        connections=Connections(state, users, lambda: app.config["SECRET_KEY"]),
     )
 
     def apply_runtime() -> None:
@@ -172,10 +174,11 @@ def create_app(
     app.before_request(load_user)
     app.after_request(apply_headers)
 
-    from arkmail.blueprints import admin, auth, avatars, health, pwa
+    from arkmail.blueprints import admin, auth, avatars, health, oauth, pwa
     from arkmail.blueprints import mail as mail_bp
+    from arkmail.blueprints import mcp as mcp_bp
 
-    for bp in (health.bp, pwa.bp, auth.bp, avatars.bp, mail_bp.bp, admin.bp):
+    for bp in (health.bp, pwa.bp, auth.bp, avatars.bp, mail_bp.bp, mcp_bp.bp, oauth.bp, admin.bp):
         app.register_blueprint(bp)
 
     @app.context_processor

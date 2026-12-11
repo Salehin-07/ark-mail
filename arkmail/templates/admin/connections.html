@@ -1,0 +1,89 @@
+{% extends "admin/_layout.html" %}
+{% block dash %}
+{% if not enabled %}
+<section class="card"><p class="field-error">MCP is switched off, so every connection is refused. Turn it on under <a href="{{ url_for('admin.security') }}">Security</a> (Allow MCP connections).</p></section>
+{% endif %}
+{% if new_token %}
+<section class="card">
+  <h2>Token for “{{ new_label }}”</h2>
+  <p class="muted">Copy it now. It is shown once and only a hash is kept.</p>
+  <pre class="snip"><code>{{ new_token }}</code></pre>
+</section>
+{% endif %}
+<section class="card">
+  <h2>Server address</h2>
+  <p class="muted">AI apps connect to this MCP address. Only admins can add connections, with a token (below) or by approving an app that signs in with OAuth.</p>
+  <pre class="snip"><code>{{ mcp_url }}</code></pre>
+</section>
+<section class="card">
+  <h2>Create an access token</h2>
+  <form method="post" action="{{ url_for('admin.create_token') }}" class="create-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label class="field grow"><span>Name</span><input name="label" required maxlength="60" placeholder="Claude Code on my laptop" autocomplete="off"></label>
+    <label class="field grow"><span>Acts as</span>
+      <select name="mailbox">{% for u in mailboxes %}<option value="{{ u.email }}" {{ 'selected' if u.email == user.email }}>{{ u.email }}</option>{% endfor %}</select>
+    </label>
+    <fieldset class="field"><legend>May</legend>
+      {% for key, label in scopes.items() %}<label class="check"><input type="checkbox" name="scope" value="{{ key }}" {{ 'checked' if key == 'mail:read' }}> {{ label }}</label>{% endfor %}
+    </fieldset>
+    <button class="btn primary" type="submit">Create token</button>
+  </form>
+  <p class="muted small">Give read-only access to anything that processes untrusted mail. Message text can try to steer an AI, and a token that can send can be steered into sending.</p>
+</section>
+<section class="card">
+  <h2>Tokens <span class="muted">({{ tokens|length }})</span></h2>
+  {% if not tokens %}<p class="muted">None yet.</p>{% endif %}
+  <ul class="user-list">
+    {% for t in tokens %}
+    <li><div class="grow"><strong>{{ t.label }}</strong>
+      <div class="muted small">{{ t.mailbox }} · {{ t.scopes|join(', ') }} · created {{ t.created_at[:10] }} by {{ t.created_by }}{% if t.last_used %} · last used {{ t.last_used }}{% endif %}{% if not t.live %} · <strong>stopped: its admin or mailbox is gone</strong>{% endif %}</div></div>
+      <form method="post" action="{{ url_for('admin.revoke_token', tid=t.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn small danger" type="submit" data-confirm="Tap again to revoke">Revoke</button></form>
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+<section class="card">
+  <h2>Approved apps (OAuth) <span class="muted">({{ grants|length }})</span></h2>
+  {% if not grants %}<p class="muted">None yet. They appear here after an admin approves an app.</p>{% endif %}
+  <ul class="user-list">
+    {% for g in grants %}
+    <li><div class="grow"><strong>{{ g.label }}</strong>
+      <div class="muted small">{{ g.mailbox }} · {{ g.scopes|join(', ') }} · approved {{ g.created_at[:10] }} by {{ g.created_by }}{% if g.last_used %} · last used {{ g.last_used }}{% endif %}{% if not g.live %} · <strong>stopped: its admin or mailbox is gone</strong>{% endif %}</div></div>
+      <form method="post" action="{{ url_for('admin.revoke_grant', gid=g.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn small danger" type="submit" data-confirm="Tap again to revoke">Revoke</button></form>
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% set tok = new_token or 'YOUR_TOKEN' %}
+<section class="card">
+  <h2>Connect your apps</h2>
+  <p class="muted">Apps with OAuth need no token: add the server address and approve it here when asked. Syntax can change between releases, check each app's docs if a command is rejected.</p>
+  <details><summary><strong>Claude Code</strong></summary>
+<pre class="snip"><code># token
+claude mcp add --transport http ark-mail {{ mcp_url }} --header "Authorization: Bearer {{ tok }}"
+# or OAuth: add it without the header, then run /mcp inside Claude Code and choose Authenticate
+claude mcp add --transport http ark-mail {{ mcp_url }}</code></pre></details>
+  <details><summary><strong>Codex</strong></summary>
+<pre class="snip"><code># ~/.codex/config.toml
+[mcp_servers.ark-mail]
+url = "{{ mcp_url }}"
+bearer_token_env_var = "ARK_MAIL_TOKEN"   # export ARK_MAIL_TOKEN={{ tok }}
+# or OAuth: leave the token line out and run: codex mcp login ark-mail</code></pre></details>
+  <details><summary><strong>opencode</strong></summary>
+<pre class="snip"><code>// opencode.json
+{ "mcp": { "ark-mail": { "type": "remote", "url": "{{ mcp_url }}", "enabled": true,
+    "headers": { "Authorization": "Bearer {{ tok }}" } } } }
+// OAuth: omit "headers"; opencode starts the sign-in itself</code></pre></details>
+  <details><summary><strong>Gemini CLI</strong></summary>
+<pre class="snip"><code>// ~/.gemini/settings.json
+{ "mcpServers": { "ark-mail": { "httpUrl": "{{ mcp_url }}",
+    "headers": { "Authorization": "Bearer {{ tok }}" } } } }</code></pre></details>
+  <details><summary><strong>Claude (web, desktop, mobile)</strong></summary>
+<p class="small">Settings → Connectors → Add custom connector. Name it, paste <code>{{ mcp_url }}</code>, connect, and sign in as an admin to approve it. Needs a plan that allows custom connectors.</p></details>
+  <details><summary><strong>ChatGPT</strong></summary>
+<p class="small">Settings → Connectors → Advanced → Developer mode, then Create. Paste <code>{{ mcp_url }}</code> and pick OAuth. Sign in as an admin when asked. Availability depends on your ChatGPT plan.</p></details>
+  <details><summary><strong>Anything else (test with curl)</strong></summary>
+<pre class="snip"><code>curl -s {{ mcp_url }} -H "Authorization: Bearer {{ tok }}" -H "Content-Type: application/json" \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'</code></pre></details>
+</section>
+{% endblock %}

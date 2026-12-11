@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}Connect an app · {{ app_name }}{% endblock %}
+{% macro body() %}
+<h1>Connect {{ client_name }}?</h1>
+<p class="muted"><strong>{{ client_name }}</strong> wants to use a mailbox on {{ app_name }}. After you approve it returns to <code>{{ where }}</code>. Only approve apps you started yourself.</p>
+{% if problem %}<p class="field-error" role="alert">{{ problem }}</p>{% endif %}
+<form method="post" action="{{ url_for('oauth.authorize') }}" class="stack">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  {% for k, v in keep.items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+  <input type="hidden" name="response_type" value="code">
+  <label class="field"><span>Act as this mailbox</span>
+    <select name="mailbox">{% for u in mailboxes %}<option value="{{ u.email }}" {{ 'selected' if u.email == chosen_mailbox }}>{{ u.email }}</option>{% endfor %}</select>
+  </label>
+  <fieldset class="field"><legend>It may</legend>
+    {% for key, label in scopes.items() %}<label class="check"><input type="checkbox" name="scope" value="{{ key }}" {{ 'checked' if key in wanted }}> {{ label }}</label>{% endfor %}
+  </fieldset>
+  <p class="muted small">You can revoke it any time under Dashboard → Connections. Anyone using this connection can read (and, if allowed, send) that mailbox's mail.</p>
+  <div class="row">
+    <button class="btn primary" type="submit" name="decision" value="approve">Approve</button>
+    <button class="btn" type="submit" name="decision" value="deny">Cancel</button>
+  </div>
+</form>
+{% endmacro %}
+{% block content %}<section class="auth-card">{{ body() }}</section>{% endblock %}

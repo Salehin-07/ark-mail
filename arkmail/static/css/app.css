@@ -252,3 +252,7 @@ input[readonly] { color: var(--muted); background: var(--surface-2); }
   .btn.small { height: 36px; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation-duration: .01s !important; } }
+
+/* connections page */
+.snip{margin:8px 0;padding:10px 12px;border:1px solid var(--line,#8884);border-radius:8px;overflow-x:auto;font:13px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:pre}
+.dash details>summary{cursor:pointer;padding:6px 0}

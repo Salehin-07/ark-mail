@@ -42,6 +42,7 @@ Nothing is required. With no configuration at all the app starts, creates `admin
 | `LOGIN_ATTEMPTS_PER_MINUTE` | Sign-in attempts per minute | `10` | Per IP address. The hourly limit is six times this. |
 | `SEND_PER_MINUTE` | Messages per minute (per user) | `20` |  |
 | `SEND_PER_DAY` | Messages per day (per user) | `200` |  |
+| `MCP_ENABLED` | Allow MCP connections | on | Lets AI apps (Claude, ChatGPT, Codex, Gemini, opencode ...) read and send mail at /mcp. Only admins can create connections, under Dashboard → Connections. Turn off to refuse every MCP and OAuth request. |
 
 ## Keep-alive
 
