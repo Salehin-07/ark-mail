@@ -12,7 +12,9 @@ from flask import Blueprint, current_app, flash, g, redirect, render_template, r
 
 from arkmail import logbuffer
 from arkmail.app import STARTED
+from arkmail.blueprints.mcp import public_base
 from arkmail.config import ConfigError
+from arkmail.connections import SCOPES, ConnectionError_, normalize_scopes
 from arkmail.security import admin_required
 from arkmail.settings import BY_KEY, FIELDS, GROUPS, Settings, SettingsError, cast
 from arkmail.state import StateStore
@@ -29,6 +31,7 @@ NAV = (
     ("admin.mail", "Mail"),
     ("admin.settings", "General"),
     ("admin.security", "Security"),
+    ("admin.connections", "Connections"),
     ("admin.keepalive", "Keep-alive"),
     ("admin.storage", "Storage"),
     ("admin.system", "System"),
@@ -227,6 +230,74 @@ def delete_user(email: str):
         session.clear()
         return redirect(url_for("auth.login"))
     return redirect(url_for("admin.users"))
+
+
+# -- connections (MCP) ------------------------------------------------------------------------------
+def _connections_page(new_token: str = "", new_label: str = "", status: int = 200):
+    conns = _ext("connections")
+    last = conns.last_used
+
+    def used(prefix: str, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        for r in rows:
+            ts = last.get(f"{prefix}:{r['id']}")
+            r["last_used"] = time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime(ts)) if ts else ""
+        return rows
+
+    base = public_base()
+    return _render(
+        "admin/connections.html",
+        title="Connections",
+        enabled=bool(_ext("settings").mcp_enabled),
+        mcp_url=f"{base}/mcp",
+        tokens=used("token", conns.tokens()),
+        grants=used("grant", conns.grants()),
+        mailboxes=_ext("users").all(),
+        scopes=SCOPES,
+        new_token=new_token,
+        new_label=new_label,
+    ), status
+
+
+@bp.get("/connections")
+@admin_required
+def connections():
+    return _connections_page()
+
+
+@bp.post("/connections/tokens")
+@admin_required
+def create_token():
+    try:
+        _, token = _ext("connections").create_token(
+            g.user.email,
+            request.form.get("label", ""),
+            request.form.get("mailbox", g.user.email),
+            normalize_scopes(request.form.getlist("scope")),
+        )
+    except (ConnectionError_, StorageError) as exc:
+        flash(str(exc), "error")
+        return redirect(url_for("admin.connections"))
+    return _connections_page(token, request.form.get("label", "").strip()[:60] or "Unnamed")
+
+
+@bp.post("/connections/tokens/<tid>/revoke")
+@admin_required
+def revoke_token(tid: str):
+    try:
+        _ext("connections").revoke_token(tid)
+    except StorageError as exc:
+        flash(str(exc), "error")
+    return redirect(url_for("admin.connections"))
+
+
+@bp.post("/connections/grants/<gid>/revoke")
+@admin_required
+def revoke_grant(gid: str):
+    try:
+        _ext("connections").revoke_grant(gid)
+    except StorageError as exc:
+        flash(str(exc), "error")
+    return redirect(url_for("admin.connections"))
 
 
 # -- settings pages ---------------------------------------------------------------------------------

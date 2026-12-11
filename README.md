@@ -7,6 +7,7 @@ A Gmail-style, installable web mail app on [Resend](https://resend.com). Point i
 - **Installable PWA** with offline notice, app shortcuts and share-to-compose.
 - **Render, Docker and any VPS**: one `Dockerfile`, a `render.yaml` blueprint, and `python serve.py` everywhere.
 - **Survives free hosting**: accounts and settings can live in a (private or public, auto-encrypted) GitHub repo.
+- **MCP for AI apps.** Claude Code, Codex, opencode, Gemini, Claude, ChatGPT and more can read, search and send mail as a mailbox you choose, by token or OAuth. Only admins can add connections. See [docs/MCP.md](docs/MCP.md).
 - **Quiet UI**: no popups, no success banners. Errors are inline and say what to do.
 
 ## Quick start
@@ -37,6 +38,7 @@ Details, VPS and Docker Compose notes: [docs/DEPLOY.md](docs/DEPLOY.md). Every o
 | Accounts, settings, generated secret key | One JSON document: local file or a GitHub repo, optionally encrypted |
 | Storage connection (repo, token) | Environment, and `data/bootstrap.json` when saved from the dashboard |
 | Encryption passphrase | Environment only (`STORAGE_PASSPHRASE`); never stored. Off when unset |
+| MCP tokens and approved apps | The same JSON document (tokens only as hashes) |
 | "Unread" markers | The user's own browser |
 
 A mailbox is simply an address. Users see mail addressed to them (To/Cc/Bcc) and mail they sent; ownership is checked server-side on every message and attachment, and the sender is always taken from the session.

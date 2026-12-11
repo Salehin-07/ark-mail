@@ -40,7 +40,7 @@ class StateStore:
 
     @staticmethod
     def _migrate(raw: dict[str, Any]) -> dict[str, Any]:
-        data = {"version": VERSION, "meta": {}, "settings": {}, "users": {}}
+        data = {"version": VERSION, "meta": {}, "settings": {}, "users": {}, "mcp": {}}
         data["meta"].update(raw.get("meta") or {})
         data["settings"].update(raw.get("settings") or {})
         users = dict(raw.get("users") or {})
@@ -49,6 +49,7 @@ class StateStore:
                 if rec.get("role") == "admin":
                     rec["root"] = True
         data["users"] = users
+        data["mcp"] = dict(raw.get("mcp") or {})
         return data
 
     def save(self) -> None:

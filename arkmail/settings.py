@@ -200,6 +200,14 @@ FIELDS: tuple[Field, ...] = (
     ),
     Field("send_per_minute", "Messages per minute (per user)", "security", "int", 20, min=1, max=120),
     Field("send_per_day", "Messages per day (per user)", "security", "int", 200, min=1, max=5000),
+    Field(
+        "mcp_enabled",
+        "Allow MCP connections",
+        "security",
+        "bool",
+        True,
+        help="Lets AI apps (Claude, ChatGPT, Codex, Gemini, opencode ...) read and send mail at /mcp. Only admins can create connections, under Dashboard → Connections. Turn off to refuse every MCP and OAuth request.",
+    ),
     # -- keep-alive ------------------------------------------------------------------------------------
     Field(
         "keepalive_enabled",
