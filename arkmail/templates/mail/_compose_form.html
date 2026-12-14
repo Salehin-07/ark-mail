@@ -1,0 +1,43 @@
+{% from "_icons.html" import icon %}
+<form class="compose{% if inline %} inline{% endif %}" action="{{ url_for('mail.compose') }}" method="post" enctype="multipart/form-data" novalidate>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <input type="hidden" name="in_reply_to" value="{{ form.in_reply_to }}">
+  <input type="hidden" name="mode" value="{{ form.mode }}">
+  <input type="hidden" name="token" value="{{ form.token }}">
+  <div class="compose-head">
+    {% if not inline %}<a class="icon-btn" href="{{ url_for('mail.folder', name='inbox') }}" aria-label="Back to inbox">{{ icon('back') }}</a>{% endif %}
+    <h1>{{ {'reply': 'Reply', 'replyall': 'Reply all', 'forward': 'Forward'}.get(form.mode, 'New message') }}</h1>
+    {% if inline %}<span class="spacer"></span><button type="button" class="pill" data-toggle="#row-subject">Subject</button>{% endif %}
+  </div>
+  <div class="fields">
+  <div class="row row-from" {% if inline %}hidden{% endif %}><span class="lbl">From</span><span class="from">{{ user.email }}</span></div>
+  <div class="row"><label for="f-to">To</label><input id="f-to" name="to" value="{{ form.to }}" placeholder="Recipients, separated by commas" autocomplete="off" inputmode="email" autocapitalize="none" required>
+    <button type="button" class="pill" data-toggle="#row-cc" {% if form.cc %}hidden{% endif %}>Cc</button><button type="button" class="pill" data-toggle="#row-bcc" {% if form.bcc %}hidden{% endif %}>Bcc</button></div>
+  <div class="row" id="row-cc" {% if not form.cc %}hidden{% endif %}><label for="f-cc">Cc</label><input id="f-cc" name="cc" value="{{ form.cc }}" autocomplete="off" inputmode="email" autocapitalize="none"></div>
+  <div class="row" id="row-bcc" {% if not form.bcc %}hidden{% endif %}><label for="f-bcc">Bcc</label><input id="f-bcc" name="bcc" value="{{ form.bcc }}" autocomplete="off" inputmode="email" autocapitalize="none"></div>
+  <div class="row" id="row-subject" {% if inline %}hidden{% endif %}><label for="f-subject">Subject</label><input id="f-subject" name="subject" value="{{ form.subject }}" maxlength="300"></div>
+  </div>
+  <textarea name="body" aria-label="Message body" placeholder="Write your message…" {% if not form.to or form.mode in ('reply', 'replyall') %}autofocus{% endif %}>
+{{ form.body }}</textarea>
+  {% if form.quote %}
+  <details class="quote-box">
+    <summary>{{ 'Forwarded message' if form.mode == 'forward' else 'Quoted text' }}</summary>
+    <textarea name="quote" aria-label="Quoted text" rows="8">
+{{ form.quote }}</textarea>
+  </details>
+  {% endif %}
+  {% if sig_html %}
+  <div class="sig-box">
+    <label class="check"><input type="checkbox" name="sig" value="1" {% if use_sig %}checked{% endif %}> Add my signature</label>
+    <div class="sig-preview">{{ sig_html|safe }}</div>
+  </div>
+  {% endif %}
+  <ul class="file-list" id="file-list"></ul>
+  <div class="compose-foot">
+    <button class="btn primary" type="submit" id="send-btn">{{ icon('send', 18) }} Send</button>
+    <label class="btn" for="f-files">{{ icon('clip', 18) }} Attach</label>
+    <input id="f-files" type="file" name="attachments" multiple hidden>
+    <span class="spacer"></span>
+    <a class="btn ghost" data-discard href="{{ url_for('mail.folder', name='inbox') }}">Discard</a>
+  </div>
+</form>

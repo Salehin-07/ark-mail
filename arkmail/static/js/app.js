@@ -139,21 +139,52 @@
     window.addEventListener("resize", () => { if (frame.clientWidth !== w) { w = frame.clientWidth; later(); } });
   }
 
-  // Compose
-  $$("[data-toggle]").forEach((b) => b.addEventListener("click", () => {
-    const row = $(b.dataset.toggle); row.hidden = false; b.hidden = true; $("input", row).focus();
-  }));
-  const files = $("#f-files"), fileList = $("#file-list");
-  if (files) files.addEventListener("change", () => {
-    fileList.replaceChildren(...[...files.files].map((f) => {
-      const li = document.createElement("li"); li.textContent = `${f.name} (${Math.max(1, Math.round(f.size / 1024))} KB)`; return li;
+  // Compose: the full page, or a reply opened under the message
+  const initCompose = (form) => {
+    $$("[data-toggle]", form).forEach((btn) => btn.addEventListener("click", () => {
+      const row = $(btn.dataset.toggle, form); row.hidden = false; btn.hidden = true; $("input", row).focus();
     }));
-  });
+    const files = $("#f-files", form), fileList = $("#file-list", form);
+    files.addEventListener("change", () => {
+      fileList.replaceChildren(...[...files.files].map((f) => {
+        const li = document.createElement("li"); li.textContent = `${f.name} (${Math.max(1, Math.round(f.size / 1024))} KB)`; return li;
+      }));
+    });
+    form.addEventListener("submit", () => { const b = $("#send-btn", form); b.disabled = true; b.textContent = "Sending…"; });
+    form.addEventListener("keydown", (e) => { if ((e.ctrlKey || e.metaKey) && e.key === "Enter") form.requestSubmit(); });
+  };
+  const focusBody = (form) => {
+    const to = $("#f-to", form), area = $("textarea[name=body]", form);
+    if (!to.value) { to.focus(); return; }
+    area.focus(); area.setSelectionRange(0, 0); area.scrollTop = 0;
+  };
   const compose = $("form.compose");
-  if (compose) {
-    compose.addEventListener("submit", () => { const b = $("#send-btn"); b.disabled = true; b.textContent = "Sending…"; });
-    compose.addEventListener("keydown", (e) => { if ((e.ctrlKey || e.metaKey) && e.key === "Enter") compose.requestSubmit(); });
-  }
+  if (compose) { initCompose(compose); if (compose.elements.mode.value) focusBody(compose); }
+
+  const slot = $("#reply-slot");
+  if (slot) $$("a[data-reply]").forEach((link) => link.addEventListener("click", async (e) => {
+    if (e.ctrlKey || e.metaKey || e.shiftKey) return;
+    e.preventDefault();
+    const url = new URL(link.href), mode = url.searchParams.get("mode");
+    const open = $("form.compose", slot);
+    if (open && open.elements.mode.value === mode) { focusBody(open); return; }
+    // Switching mode keeps what was already typed.
+    const typed = open ? open.elements.body.value : null;
+    url.searchParams.set("partial", "1");
+    let form = null;
+    try {
+      const res = await fetch(url, { credentials: "same-origin" });
+      if (res.ok) form = new DOMParser().parseFromString(await res.text(), "text/html").querySelector("form.compose");
+    } catch { /* fall back to the full page */ }
+    if (!form) { location.href = link.href; return; }
+    slot.replaceChildren(form);
+    if (typed !== null) form.elements.body.value = typed;
+    const bar = $(".reply-bar"); bar.hidden = true;
+    $("[data-discard]", form).addEventListener("click", (ev) => { ev.preventDefault(); slot.replaceChildren(); bar.hidden = false; });
+    initCompose(form);
+    focusBody(form);
+    form.scrollIntoView({ block: "nearest" });
+  }));
 
   // Destructive buttons: first tap arms, second tap confirms. No browser dialogs.
   $$("button[data-confirm]").forEach((btn) => {

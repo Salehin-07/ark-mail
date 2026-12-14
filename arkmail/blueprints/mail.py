@@ -312,16 +312,31 @@ def _with_html_signature(body: str, sig_html: str) -> tuple[str, str]:
     return text, "".join(parts)
 
 
+def _text_of(msg) -> str:
+    """The message as plain text; HTML-only mail has no text part, so make one."""
+    return (msg.text or "").strip("\r\n") or html_to_text(sanitize_html(msg.html or "")).strip()
+
+
 def _quote(msg) -> str:
     when = msg.created_at[:16].replace("T", " ")
-    quoted = "\n".join("> " + line for line in (msg.text or "").splitlines())
+    quoted = "\n".join("> " + line for line in _text_of(msg).splitlines())
     return f"\n\nOn {when} UTC, {msg.sender} wrote:\n{quoted}"
 
 
 def _blank_form() -> dict[str, str]:
     import secrets
 
-    return {"to": "", "cc": "", "bcc": "", "subject": "", "body": "", "in_reply_to": "", "token": secrets.token_hex(16)}
+    return {
+        "to": "",
+        "cc": "",
+        "bcc": "",
+        "subject": "",
+        "body": "",
+        "in_reply_to": "",
+        "quote": "",
+        "mode": "",
+        "token": secrets.token_hex(16),
+    }
 
 
 @bp.route("/compose", methods=["GET", "POST"])
@@ -340,17 +355,25 @@ def compose():
             except (NotFound, MailError):
                 abort(404)
             subject = src.subject
+            mode = mode if mode in ("reply", "replyall", "forward") else "reply"
+            form["mode"] = mode
             if mode == "forward":
                 form["subject"] = subject if subject.lower().startswith("fwd:") else f"Fwd: {subject}"
-                form["body"] = (
-                    f"\n\n---------- Forwarded message ----------\nFrom: {src.sender}\nSubject: {subject}\n\n{src.text}"
+                form["quote"] = (
+                    f"---------- Forwarded message ----------\nFrom: {src.sender}\nSubject: {subject}\n\n{_text_of(src)}"
                 )
             else:
                 form["subject"] = subject if subject.lower().startswith("re:") else f"Re: {subject}"
                 form["to"] = (src.reply_to[0] if src.reply_to else src.sender) if src_folder == "inbox" else ", ".join(src.to)
                 if mode == "replyall" and src_folder == "inbox":
-                    form["cc"] = ", ".join(a for a in src.to + src.cc if addr_of(a) != g.user.email)
-                form["body"] = _quote(src)
+                    seen = {g.user.email} | {addr_of(a) for a in split_addresses(form["to"])}
+                    others = []
+                    for a in src.to + src.cc:
+                        if addr_of(a) not in seen:
+                            seen.add(addr_of(a))
+                            others.append(a)
+                    form["cc"] = ", ".join(others)
+                form["quote"] = _quote(src).lstrip("\n")
                 form["in_reply_to"] = src.message_id
         else:  # also the target of mailto: links and the installed app's Share action
             form["to"] = request.args.get("to", "")[:500]
@@ -358,16 +381,18 @@ def compose():
             form["body"] = request.args.get("body", "")[:5000]
         if sig:
             block = "\n\n-- \n" + sig
-            if ref:  # replies and forwards: signature above the quoted text
-                form["body"] = block + form["body"]
+            if ref:  # leave room to type above the signature; the quote has its own field
+                form["body"] = block
             else:
                 form["body"] = (form["body"] + block) if form["body"] else block
-        return render_template("mail/compose.html", form=form, sig_html=sig_html, use_sig=True)
+        inline = bool(ref) and request.args.get("partial") == "1"
+        template = "mail/_compose_form.html" if inline else "mail/compose.html"
+        return render_template(template, form=form, sig_html=sig_html, use_sig=True, inline=inline)
 
     use_sig = bool(sig_html) and request.form.get("sig") == "1"
     for key in form:
         value = request.form.get(key, "")
-        form[key] = value if key == "body" else value.strip()
+        form[key] = value if key in ("body", "quote") else value.strip()
     form["token"] = form["token"] or _blank_form()["token"]
     to, cc, bcc = split_addresses(form["to"]), split_addresses(form["cc"]), split_addresses(form["bcc"])
     problems = []
@@ -394,7 +419,10 @@ def compose():
         for p in problems:
             flash(p, "error")
         return render_template("mail/compose.html", form=form, sig_html=sig_html, use_sig=use_sig), 400
-    text_body, html_body = _with_html_signature(form["body"], sig_html) if use_sig else (form["body"], "")
+    full = form["body"]
+    if form["quote"].strip():
+        full = full.rstrip() + "\n\n" + form["quote"].strip("\r\n")
+    text_body, html_body = _with_html_signature(full, sig_html) if use_sig else (full, "")
     try:
         _svc().send(
             sender=formataddr((g.user.name, g.user.email)),

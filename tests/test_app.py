@@ -400,3 +400,13 @@ def test_a_message_is_fetched_once_but_ownership_is_always_checked(client, monke
     client.post("/logout")
     client.post("/login", data={"email": "admin@example.com", "password": "ark"})
     assert client.get("/mail/inbox/r1").status_code == 404  # cached, but not this mailbox's
+
+
+def test_inline_reply_folds_quote_and_quotes_html_only_mail(client, monkeypatch):
+    patch_resend(monkeypatch)
+    make_user(client)
+    login(client, "alice@example.com", PW)
+    html_only = {**RECEIVED[0], "text": "", "html": "<p>Only in HTML</p>"}
+    monkeypatch.setattr(resend.Emails.Receiving, "get", classmethod(lambda c, i, p=None: html_only))
+    page = client.get("/compose?ref=r1&folder=inbox&mode=reply&partial=1").get_data(as_text=True)
+    assert "<html" not in page and 'name="quote"' in page and "&gt; Only in HTML" in page

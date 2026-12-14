@@ -141,12 +141,17 @@ input[readonly] { color: var(--muted); background: var(--surface-2); }
 @keyframes pill { 0%, 80% { opacity: 1; } 100% { opacity: 0; visibility: hidden; } }
 
 /* compose */
+.reply-bar[hidden] { display: none; }
+.quote-box { margin: 0 16px 12px; }
+.quote-box summary { width: fit-content; cursor: pointer; color: var(--muted); font-size: 13px; padding: 6px 12px; border: 1px solid var(--line); border-radius: 15px; }
+.compose .quote-box textarea { display: block; width: 100%; min-height: 160px; margin: 8px 0 0; color: var(--muted); font-size: 14px; }
 .compose { display: flex; flex-direction: column; width: 100%; max-width: 920px; margin: 0 auto; min-height: calc(100vh - var(--topbar) - 16px); }
 .compose-head { display: flex; align-items: center; gap: 8px; padding: 8px 12px; }
 .compose-head h1 { margin: 0; font-size: 18px; }
 .compose .fields { margin: 0 16px; border: 1px solid var(--line); border-radius: 14px; }
 .compose .row { display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; min-height: 50px; padding: 0 10px 0 14px; }
 .compose .row + .row { border-top: 1px solid var(--line); }
+.compose .row-from[hidden] + .row { border-top: 0; border-radius: 14px; }
 .compose .row[hidden], .compose .pill[hidden] { display: none; }
 .compose .row:focus-within { box-shadow: inset 3px 0 var(--accent); }
 .compose .row:first-child { border-radius: 14px 14px 0 0; }
@@ -160,6 +165,10 @@ input[readonly] { color: var(--muted); background: var(--surface-2); }
 .compose .sig-box { padding: 0 16px 12px; }
 .compose-foot { position: sticky; bottom: 0; display: flex; align-items: center; gap: 8px; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--surface); }
 .compose-foot .primary { min-width: 110px; }
+.compose.inline { min-height: 0; margin-top: 24px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); }
+.compose.inline .compose-head { padding: 10px 16px; }
+.compose.inline textarea { min-height: 180px; }
+.compose.inline .compose-foot { border-radius: 0 0 16px 16px; }
 .file-list { list-style: none; display: flex; flex-wrap: wrap; gap: 8px; padding: 0 16px; margin: 0; }
 .file-list li { max-width: 100%; margin-bottom: 12px; padding: 6px 12px; background: var(--surface-2); border-radius: 10px; font-size: 12px; overflow-wrap: anywhere; }
 

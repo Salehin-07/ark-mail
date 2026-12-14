@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.1.1
+
+A better reply.
+
+- **Reply, Reply all and Forward open under the message**, so you can read while you write. The cursor starts above your signature.
+- **Quoted text is folded away** instead of filling the writing box; open it to read or trim it.
+- HTML-only mail is now quoted and forwarded with its text instead of nothing.
+- Reply all no longer lists the same person twice, and has its own button under messages with several recipients.
+
 ## 1.1.0
 
 MCP: let AI apps read, search and send mail. See [docs/MCP.md](docs/MCP.md).

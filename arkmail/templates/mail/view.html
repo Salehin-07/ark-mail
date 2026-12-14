@@ -6,9 +6,9 @@
 <div class="toolbar">
   <a class="icon-btn" href="{{ url_for('mail.folder', name=folder) }}" aria-label="Back to {{ title }}" title="Back">{{ icon('back') }}</a>
   <span class="spacer"></span>
-  <a class="icon-btn" href="{{ url_for('mail.compose', ref=msg.id, folder=folder, mode='reply') }}" aria-label="Reply" title="Reply">{{ icon('reply') }}</a>
-  {% if folder == 'inbox' %}<a class="icon-btn" href="{{ url_for('mail.compose', ref=msg.id, folder=folder, mode='replyall') }}" aria-label="Reply all" title="Reply all">{{ icon('replyall') }}</a>{% endif %}
-  <a class="icon-btn" href="{{ url_for('mail.compose', ref=msg.id, folder=folder, mode='forward') }}" aria-label="Forward" title="Forward">{{ icon('forward') }}</a>
+  <a class="icon-btn" data-reply href="{{ url_for('mail.compose', ref=msg.id, folder=folder, mode='reply') }}" aria-label="Reply" title="Reply">{{ icon('reply') }}</a>
+  {% if folder == 'inbox' %}<a class="icon-btn" data-reply href="{{ url_for('mail.compose', ref=msg.id, folder=folder, mode='replyall') }}" aria-label="Reply all" title="Reply all">{{ icon('replyall') }}</a>{% endif %}
+  <a class="icon-btn" data-reply href="{{ url_for('mail.compose', ref=msg.id, folder=folder, mode='forward') }}" aria-label="Forward" title="Forward">{{ icon('forward') }}</a>
 </div>
 <article class="message" data-id="{{ msg.id }}" data-folder="{{ folder }}">
   <h1 class="subject">{{ msg.subject }}</h1>
@@ -38,9 +38,11 @@
     {% endfor %}
   </section>
   {% endif %}
+  <div id="reply-slot"></div>
   <footer class="reply-bar">
-    <a class="btn" href="{{ url_for('mail.compose', ref=msg.id, folder=folder, mode='reply') }}">{{ icon('reply', 18) }} Reply</a>
-    <a class="btn" href="{{ url_for('mail.compose', ref=msg.id, folder=folder, mode='forward') }}">{{ icon('forward', 18) }} Forward</a>
+    <a class="btn" data-reply href="{{ url_for('mail.compose', ref=msg.id, folder=folder, mode='reply') }}">{{ icon('reply', 18) }} Reply</a>
+    {% if folder == 'inbox' and (msg.to|length + msg.cc|length) > 1 %}<a class="btn" data-reply href="{{ url_for('mail.compose', ref=msg.id, folder=folder, mode='replyall') }}">{{ icon('replyall', 18) }} Reply all</a>{% endif %}
+    <a class="btn" data-reply href="{{ url_for('mail.compose', ref=msg.id, folder=folder, mode='forward') }}">{{ icon('forward', 18) }} Forward</a>
   </footer>
 </article>
 {% endblock %}
