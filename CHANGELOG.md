@@ -6,6 +6,8 @@ A better reply.
 
 - **Reply, Reply all and Forward open under the message**, so you can read while you write. The cursor starts above your signature.
 - **Quoted text is folded away** instead of filling the writing box; open it to read or trim it.
+- **Sent and received replies show only the new text**; older quotes sit behind a ••• button, including on replies you already sent.
+- Fixed the signature landing below the quoted text when sending from a browser.
 - HTML-only mail is now quoted and forwarded with its text instead of nothing.
 - Reply all no longer lists the same person twice, and has its own button under messages with several recipients.
 

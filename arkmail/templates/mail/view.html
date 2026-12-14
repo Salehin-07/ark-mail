@@ -29,7 +29,8 @@
   {% if doc %}
   <iframe class="mail-body{% if simple %} simple{% endif %}" title="Message body" sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer" srcdoc="{{ doc }}"></iframe>
   {% else %}
-  <div class="mail-text">{{ (msg.text or '(no content)')|linkify }}</div>
+  <div class="mail-text">{{ (text or '(no content)')|linkify }}</div>
+  {% if quoted %}<details class="quoted"><summary title="Show quoted text" aria-label="Show quoted text">•••</summary><div class="mail-text">{{ quoted|linkify }}</div></details>{% endif %}
   {% endif %}
   {% if files %}
   <section class="attachments" aria-label="Attachments">

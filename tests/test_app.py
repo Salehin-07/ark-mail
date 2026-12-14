@@ -410,3 +410,16 @@ def test_inline_reply_folds_quote_and_quotes_html_only_mail(client, monkeypatch)
     monkeypatch.setattr(resend.Emails.Receiving, "get", classmethod(lambda c, i, p=None: html_only))
     page = client.get("/compose?ref=r1&folder=inbox&mode=reply&partial=1").get_data(as_text=True)
     assert "<html" not in page and 'name="quote"' in page and "&gt; Only in HTML" in page
+
+
+def test_quotes_are_marked_when_sent_and_folded_when_shown():
+    from arkmail.quoting import fold_quotes, quote_html, split_reply, upgrade_old
+    from arkmail.security import sanitize_html
+
+    quoted = "On Mon, Zed wrote:\n> hi <b>\n> > older"
+    new = fold_quotes(sanitize_html("<div>Thanks</div>" + quote_html(quoted)))
+    assert new.index("Thanks") < new.index("<details") < new.index("hi &lt;b&gt;") and new.count("<details") == 1
+    old = '<div style="white-space:pre-wrap;font-family:Arial,sans-serif;font-size:14px">Thanks\r\n\r\nOn Mon, Zed wrote:\r\n&gt; hi</div>'
+    assert "<details" in fold_quotes(sanitize_html(upgrade_old(old)))
+    assert "<details" not in fold_quotes(sanitize_html(quote_html(quoted)))  # only a quote: leave it open
+    assert split_reply("Thanks\n\n" + quoted) == ("Thanks", quoted)

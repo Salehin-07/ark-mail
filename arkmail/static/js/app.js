@@ -116,7 +116,7 @@
         if (accent) $$("a", doc).forEach((a) => { a.style.color = accent; });
       }
       fit();
-      doc.addEventListener("load", later, true); doc.addEventListener("error", later, true); // every image, as it arrives
+      doc.addEventListener("toggle", later, true); doc.addEventListener("load", later, true); doc.addEventListener("error", later, true); // every image, as it arrives
       const win = frame.contentWindow;
       if (win && win.ResizeObserver) new win.ResizeObserver(later).observe(doc.getElementById("ark-wrap"));
       if (doc.fonts && doc.fonts.ready) doc.fonts.ready.then(later);

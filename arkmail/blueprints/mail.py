@@ -12,6 +12,7 @@ from markupsafe import Markup
 
 from arkmail.extensions import limiter, user_or_ip
 from arkmail.mail import MailError, NotFound, addr_of, split_addresses
+from arkmail.quoting import QUOTE_START, fold_quotes, quote_html, split_reply, upgrade_old
 from arkmail.security import body_attrs, html_to_text, login_required, sanitize_html, sanitize_signature
 
 bp = Blueprint("mail", __name__)
@@ -25,6 +26,9 @@ _FRAME_CSS = (
     "a{color:#1a73e8}blockquote{margin:8px 0 8px 4px;padding-left:12px;border-left:3px solid #8884}"
     "html,body{height:auto!important;min-height:0!important}"
     "body.simple{background:transparent;color:inherit;font-size:16px;line-height:1.6}"
+    ".ark-fold>summary{list-style:none;display:inline-block;cursor:pointer;margin:8px 0;padding:0 10px;"
+    "border:1px solid #8886;border-radius:9px;font:700 12px/18px Arial,sans-serif;letter-spacing:1px}"
+    ".ark-fold>summary::-webkit-details-marker{display:none}"
 )
 # A frame that says "light" gets an opaque white canvas in a dark browser. Plain mail says "light dark" instead,
 # so it stays transparent and takes the app's colours; designed mail keeps its own light canvas.
@@ -245,10 +249,11 @@ def view(name: str, email_id: str):
     doc, used, simple = "", set(), False
     if msg.html.strip():
         raw, used = _inline_images(msg.html, msg)
-        body_html = _HTTP_IMG.sub(r"\1https://", sanitize_html(raw)).strip()
+        body_html = _HTTP_IMG.sub(r"\1https://", sanitize_html(upgrade_old(raw))).strip()
         if body_html:
             simple = is_simple(msg.html)
-            doc = build_frame(body_html, msg.html, simple)
+            doc = build_frame(fold_quotes(body_html), msg.html, simple)
+    text, quoted = split_reply((msg.text or "").replace("\r\n", "\n"))
     files = [a for a in msg.attachments if a.get("id") not in used]
     return render_template(
         "mail/view.html",
@@ -256,6 +261,8 @@ def view(name: str, email_id: str):
         title=FOLDERS[name],
         msg=msg,
         doc=doc,
+        text=text,
+        quoted=quoted,
         simple=simple,
         files=files,
     )
@@ -275,9 +282,6 @@ def attachment(name: str, email_id: str, attachment_id: str):
     return redirect(url)
 
 
-_QUOTE_START = re.compile(r"(?m)^(?:On .{1,200} wrote:|-{5,} Forwarded message -{5,})[ \t]*$")
-
-
 def _signature() -> tuple[str, str]:
     """(plain-text signature to type into the body, sanitised HTML signature to add when sending); one is empty."""
     if g.user.signature:
@@ -293,7 +297,7 @@ def _signature() -> tuple[str, str]:
 def _with_html_signature(body: str, sig_html: str) -> tuple[str, str]:
     """Text and HTML versions of the message with the HTML signature placed above any quoted
     reply/forward."""
-    m = _QUOTE_START.search(body)
+    m = QUOTE_START.search(body)
     mine, quoted = (body[: m.start()], body[m.start() :]) if m else (body, "")
     sig_text = html_to_text(sig_html)
     text = mine.rstrip()
@@ -307,7 +311,7 @@ def _with_html_signature(body: str, sig_html: str) -> tuple[str, str]:
         parts.append(f'<div style="{pre}">{_html.escape(mine.rstrip())}</div>')
     parts.append(f'<div class="ark-sig" style="margin:0 0 16px">{sig_html}</div>')
     if quoted:
-        parts.append(f'<div style="{pre}">{_html.escape(quoted.strip(chr(10)))}</div>')
+        parts.append(quote_html(quoted))
     parts.append("</div>")
     return text, "".join(parts)
 
@@ -392,7 +396,8 @@ def compose():
     use_sig = bool(sig_html) and request.form.get("sig") == "1"
     for key in form:
         value = request.form.get(key, "")
-        form[key] = value if key in ("body", "quote") else value.strip()
+        # browsers submit CRLF line ends
+        form[key] = value.replace("\r\n", "\n") if key in ("body", "quote") else value.strip()
     form["token"] = form["token"] or _blank_form()["token"]
     to, cc, bcc = split_addresses(form["to"]), split_addresses(form["cc"]), split_addresses(form["bcc"])
     problems = []
@@ -419,10 +424,20 @@ def compose():
         for p in problems:
             flash(p, "error")
         return render_template("mail/compose.html", form=form, sig_html=sig_html, use_sig=use_sig), 400
-    full = form["body"]
-    if form["quote"].strip():
-        full = full.rstrip() + "\n\n" + form["quote"].strip("\r\n")
-    text_body, html_body = _with_html_signature(full, sig_html) if use_sig else (full, "")
+    mine, quoted = form["body"], form["quote"].strip("\n")
+    if not quoted.strip():  # a quote typed or pasted into the message itself
+        mine, quoted = split_reply(mine)
+    full = mine.rstrip() + "\n\n" + quoted if quoted else mine
+    if use_sig:
+        text_body, html_body = _with_html_signature(full, sig_html)
+    elif quoted:
+        text_body = full
+        html_body = (
+            '<div style="font-family:Arial,sans-serif;font-size:14px">'
+            f'<div style="white-space:pre-wrap">{_html.escape(mine.rstrip())}</div><br>{quote_html(quoted)}</div>'
+        )
+    else:
+        text_body, html_body = full, ""
     try:
         _svc().send(
             sender=formataddr((g.user.name, g.user.email)),
